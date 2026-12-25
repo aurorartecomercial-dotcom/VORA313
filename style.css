@@ -3332,6 +3332,38 @@ body.modo-escuro .detalhe-visualizacoes{border-color:#385c51;background:#192b26;
 .vora-home-benefit-card .vora-home-text-link:hover,
 .vora-home-benefit-card .vora-home-text-link:focus-visible{background:#ffe49a;color:#173d33}
 
+/* VORA 313 — imagens de produtos decorativas, sempre atrás de uma camada de contraste. */
+.vora-home-hero::before{
+  content:'';
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background:url('assets/visual/vora-fundo-hero-produtos.jpg') center/cover no-repeat;
+  opacity:.24;
+  filter:saturate(.82) contrast(.9);
+}
+.vora-home-hero::after{z-index:0}
+.vora-home-benefit-card::before{
+  content:'';
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background-position:center;
+  background-size:cover;
+  background-repeat:no-repeat;
+  opacity:.2;
+  filter:saturate(.78) contrast(.88);
+}
+.vora-home-benefit-card::after{z-index:0}
+.vora-home-benefit-card.buyer::before{background-image:url('assets/visual/vora-fundo-compradores.jpg')}
+.vora-home-benefit-card.seller::before{background-image:url('assets/visual/vora-fundo-vendedores.jpg')}
+@media (max-width:700px){
+  .vora-home-hero::before{opacity:.18;background-position:70% center}
+  .vora-home-benefit-card::before{opacity:.16;background-position:70% center}
+}
+
 /* Navegação do telemóvel: fundo escuro, textos e ícones bem visíveis. */
 @media (max-width:768px){
   .v31-mobile-nav{

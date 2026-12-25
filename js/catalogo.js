@@ -90,9 +90,22 @@ function chavePesquisa(opcoes = {}) {
     minAvaliacao: Number(opcoes.minAvaliacao || 0),
     dataDias: Number(opcoes.dataDias || 0),
     ordenacao: opcoes.ordenacao || 'relevancia',
+    semente: String(opcoes.semente || ''),
     limite: Math.min(Math.max(Number(opcoes.limite || 20), 1), 50),
     offset: Math.max(Number(opcoes.offset || 0), 0)
   });
+}
+
+// A ordem é calculada a partir de uma semente fixa durante a visita; assim,
+// cada página do catálogo continua a mostrar itens diferentes sem repetições.
+function chaveRotacaoEstavel(produto, semente) {
+  const texto = `${String(semente || 'catalogo')}:${String(produto?.id || '')}`;
+  let hash = 2166136261;
+  for (let indice = 0; indice < texto.length; indice += 1) {
+    hash ^= texto.charCodeAt(indice);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
 }
 
 function correspondeTexto(produto, busca) {
@@ -124,6 +137,10 @@ function aplicarFiltrosFallback(produtos, entrada) {
 
   const data = (produto) => new Date(produto.criadoEm || 0).getTime() || 0;
   filtrados.sort((a, b) => {
+    if (entrada.ordenacao === 'aleatorio') {
+      const diferenca = chaveRotacaoEstavel(a, entrada.semente) - chaveRotacaoEstavel(b, entrada.semente);
+      return diferenca || String(a.id || '').localeCompare(String(b.id || ''));
+    }
     if (entrada.ordenacao === 'preco-asc') return Number(a.precoValor || 0) - Number(b.precoValor || 0);
     if (entrada.ordenacao === 'preco-desc') return Number(b.precoValor || 0) - Number(a.precoValor || 0);
     if (entrada.ordenacao === 'melhor-avaliacao') return Number(b.avaliacaoMedia || 0) - Number(a.avaliacaoMedia || 0);
@@ -137,7 +154,12 @@ async function buscarCatalogoDireto(entrada) {
   // Compatibilidade de produção: se a migration 030 ainda não chegou ao
   // projeto Supabase, o catálogo continua a ler somente anúncios públicos.
   // Esta rota é deliberadamente limitada e usada apenas como contingência.
-  const quantidade = Math.min(Math.max(entrada.offset + entrada.limite, entrada.limite), LIMITE_FALLBACK_CATALOGO);
+  // Para a rotação, carrega o conjunto compatível completo antes de dividir em
+  // páginas. Isto mantém a ordem estável mesmo se a migration ainda não tiver
+  // sido aplicada no Supabase.
+  const quantidade = entrada.ordenacao === 'aleatorio'
+    ? LIMITE_FALLBACK_CATALOGO
+    : Math.min(Math.max(entrada.offset + entrada.limite, entrada.limite), LIMITE_FALLBACK_CATALOGO);
   const precoMin = numeroFiltroOpcional(entrada.precoMin);
   const precoMax = numeroFiltroOpcional(entrada.precoMax);
   let consulta = supabase
@@ -196,6 +218,7 @@ export async function buscarCatalogo(opcoes = {}) {
       p_min_avaliacao: entrada.minAvaliacao,
       p_data_dias: entrada.dataDias,
       p_ordenacao: entrada.ordenacao,
+      p_semente: entrada.semente || null,
       p_limite: entrada.limite,
       p_offset: entrada.offset
     });

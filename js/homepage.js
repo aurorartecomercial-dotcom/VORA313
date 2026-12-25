@@ -1,4 +1,4 @@
-import { carregarCatalogo, criarCardProduto } from './catalogo.js?v=8-desempenho';
+import { carregarCatalogo, criarCardProduto } from './catalogo.js?v=9-vitrine-rotativa';
 import { CATEGORIAS_VORA } from './categorias-vora.js';
 import { auth } from './config.js';
 import { extrairValorNumerico, escapeHTML } from './utils.js';

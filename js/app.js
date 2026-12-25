@@ -1,5 +1,5 @@
 import { initCarrinho, abrirSacola, adicionarProdutoCarrinho } from './carrinho.js?v=12-proforma-sem-sessao';
-import { buscarCatalogo, obterProdutoPublico, obterVendedoresPublicos, renderizarGrade, criarCardProduto } from './catalogo.js?v=8-desempenho';
+import { buscarCatalogo, obterProdutoPublico, obterVendedoresPublicos, renderizarGrade, criarCardProduto } from './catalogo.js?v=9-vitrine-rotativa';
 import { initMobileMenu } from './menu.js';
 import { debounce, extrairValorNumerico, mostrarToast, escapeHTML, imagemProdutoSegura, IMAGEM_FALLBACK } from './utils.js';
 import { initFidelidade } from './fidelidade.js';
@@ -21,7 +21,19 @@ let categoriaAtiva = 'todos';
 let termoBusca = '';
 let precoMin = 0;
 let precoMax = Infinity;
-let ordenacao = 'relevancia';
+// Cada abertura recebe uma ordem diferente, mas a mesma semente é usada em
+// todas as páginas desta visita. Assim "Carregar mais" não repete anúncios.
+function criarSementeRotacao() {
+    const valores = new Uint32Array(2);
+    if (globalThis.crypto?.getRandomValues) {
+        globalThis.crypto.getRandomValues(valores);
+        return `${Date.now().toString(36)}-${valores[0].toString(36)}${valores[1].toString(36)}`;
+    }
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+const sementeRotacao = criarSementeRotacao();
+let ordenacao = 'aleatorio';
 let minAvaliacao = 0;
 let dataFiltro = '';
 let sequenciaSugestoes = 0;
@@ -280,6 +292,11 @@ async function aplicarFiltros(resetPagina = true) {
     if (btn) btn.disabled = true;
 
     try {
+        // A descoberta é a ordem inicial. Ao pesquisar texto, manter a
+        // relevância protege a experiência já existente de busca.
+        const ordenacaoCatalogo = termoBusca && ordenacao === 'aleatorio'
+            ? 'relevancia'
+            : (ordenacao === 'data' ? 'mais-recentes' : (ordenacao === 'nome' ? 'relevancia' : ordenacao));
         const resultado = await buscarCatalogo({
             busca: termoBusca,
             categoria: categoriaAtiva,
@@ -289,7 +306,8 @@ async function aplicarFiltros(resetPagina = true) {
             vendedorId: document.getElementById('vendedorFiltro')?.value || null,
             minAvaliacao,
             dataDias: Number.parseInt(dataFiltro, 10) || 0,
-            ordenacao: ordenacao === 'data' ? 'mais-recentes' : (ordenacao === 'nome' ? 'relevancia' : ordenacao),
+            ordenacao: ordenacaoCatalogo,
+            semente: ordenacaoCatalogo === 'aleatorio' ? sementeRotacao : '',
             limite: ITENS_POR_PAGINA,
             offset: (paginaAtual - 1) * ITENS_POR_PAGINA
         });
@@ -357,7 +375,7 @@ async function renderizarDestaquesVora() {
             grid.innerHTML = '<div class="destaques-vazio"><strong>⭐ Ainda não existem produtos patrocinados</strong><span>Os produtos destacados pelos vendedores aparecerão aqui automaticamente.</span><a href="vendedor.html">Quero vender na VORA →</a></div>';
             return;
         }
-        const { buscarCatalogo } = await import('./catalogo.js?v=8-desempenho');
+    const { buscarCatalogo } = await import('./catalogo.js?v=9-vitrine-rotativa');
         const ids = new Set(destaques.map((p) => String(p.id)));
         const resultado = await buscarCatalogo({ ordenacao: 'mais-recentes', limite: 50 });
         resultado.produtos.filter((p) => ids.has(String(p.id))).forEach((p) => {
