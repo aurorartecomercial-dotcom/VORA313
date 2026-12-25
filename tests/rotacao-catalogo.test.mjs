@@ -31,6 +31,13 @@ assert.match(homepage, /ordenacao: 'aleatorio'/);
 assert.match(homepage, /semente: sementeVitrines/);
 assert.match(homepage, /LIMITE_RECENTES_VARIAVEIS/);
 assert.match(homepage, /ordenarRotacaoVitrine\(produtos\.filter\(produtoValido\)\.filter\(temDescontoReal\), 'ofertas'\)/);
+assert.match(homepage, /function mostrarOutrosDaVitrine\(tipo\)/);
+assert.match(homepage, /vitrine\.inicio \+= LIMITE_PRODUTOS_HOME/);
+assert.match(homepage, /verOutrasOfertas/);
+assert.match(homepage, /verOutrosNovos/);
+assert.match(index, /id="verOutrasOfertas"/);
+assert.match(index, /id="verOutrosNovos"/);
+assert.match(estilos, /\.vora-home-rotate-btn/);
 assert.match(estilos, /opacity:\.30/);
 assert.match(estilos, /opacity:\.27/);
 

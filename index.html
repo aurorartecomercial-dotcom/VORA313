@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://xeuthybpiphiejfvjrtu.supabase.co" crossorigin />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=50-vitrines-rotativas" />
+    <link rel="stylesheet" href="style.css?v=51-vitrines-interativas" />
     <link rel="icon" type="image/png" href="logo-vora-313.png" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="logo-vora-313.png" />
@@ -233,6 +233,9 @@
         <section class="vora-home-section vora-home-product-section" aria-labelledby="tituloOfertasReais">
             <div class="vora-home-section-head">
                 <div><span class="vora-home-kicker">PREÇOS COM DESCONTO</span><h2 id="tituloOfertasReais">🏷️ Ofertas disponíveis</h2><p>Mostramos esta área apenas quando existem produtos com preço anterior/desconto real no catálogo.</p></div>
+                <div class="vora-home-section-actions">
+                    <button id="verOutrasOfertas" class="vora-home-rotate-btn" type="button" hidden>↻ Ver outras ofertas</button>
+                </div>
             </div>
             <div class="vora-home-product-rail" id="ofertasReaisGrid" aria-live="polite"><div class="vora-home-state">A verificar ofertas...</div></div>
         </section>
@@ -240,7 +243,10 @@
         <section class="vora-home-section vora-home-product-section" aria-labelledby="tituloNovosProdutos">
             <div class="vora-home-section-head">
                 <div><span class="vora-home-kicker">CATÁLOGO ATUALIZADO</span><h2 id="tituloNovosProdutos">✨ Novos produtos</h2><p>Produtos aprovados e publicados recentemente no catálogo.</p></div>
-                <a href="#gradeProdutos">Ver catálogo →</a>
+                <div class="vora-home-section-actions">
+                    <button id="verOutrosNovos" class="vora-home-rotate-btn" type="button" hidden>↻ Ver outros produtos novos</button>
+                    <a href="#gradeProdutos">Ver catálogo →</a>
+                </div>
             </div>
             <div class="vora-home-product-rail" id="novosProdutosGrid" aria-live="polite"><div class="vora-home-state">A carregar novidades...</div></div>
         </section>
@@ -607,7 +613,7 @@
 
     <!-- SCRIPTS PRINCIPAIS -->
     <script type="module" src="js/app.js?v=54-vitrines-rotativas"></script>
-    <script type="module" src="js/homepage.js?v=7-vitrines-rotativas"></script>
+    <script type="module" src="js/homepage.js?v=8-vitrines-interativas"></script>
 
     <!-- SERVICE WORKER -->
     <script>

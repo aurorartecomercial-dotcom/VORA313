@@ -6,6 +6,24 @@ import { extrairValorNumerico, escapeHTML } from './utils.js';
 const LIMITE_PRODUTOS_HOME = 8;
 const LIMITE_RECENTES_VARIAVEIS = 24;
 let produtosHomepagePromise = null;
+const vitrinesRotativas = {
+  ofertas: {
+    produtos: [],
+    inicio: 0,
+    containerId: 'ofertasReaisGrid',
+    botaoId: 'verOutrasOfertas',
+    mensagemVazia: 'Não existem ofertas publicadas neste momento.',
+    textoBotao: '↻ Ver outras ofertas'
+  },
+  novos: {
+    produtos: [],
+    inicio: 0,
+    containerId: 'novosProdutosGrid',
+    botaoId: 'verOutrosNovos',
+    mensagemVazia: 'Ainda não existem produtos com data de publicação disponível.',
+    textoBotao: '↻ Ver outros produtos novos'
+  }
+};
 
 function criarSementeVitrine() {
   const valores = new Uint32Array(2);
@@ -79,6 +97,54 @@ function renderizarCards(container, produtos, vazio) {
   container.appendChild(fragment);
 }
 
+function atualizarBotaoVitrine(tipo) {
+  const vitrine = vitrinesRotativas[tipo];
+  const botao = document.getElementById(vitrine?.botaoId);
+  if (!vitrine || !botao) return;
+  const temMais = vitrine.produtos.length > LIMITE_PRODUTOS_HOME;
+  botao.hidden = !temMais;
+  botao.disabled = !temMais;
+  if (!temMais) return;
+  const proximoInicio = vitrine.inicio + LIMITE_PRODUTOS_HOME;
+  const vaiRecomecar = proximoInicio >= vitrine.produtos.length;
+  botao.textContent = vaiRecomecar ? '↻ Ver produtos novamente' : vitrine.textoBotao;
+  botao.setAttribute('aria-label', vaiRecomecar ? 'Recomeçar produtos desta secção' : vitrine.textoBotao.replace('↻ ', ''));
+}
+
+function renderizarVitrineRotativa(tipo, produtos, reiniciar = true) {
+  const vitrine = vitrinesRotativas[tipo];
+  if (!vitrine) return;
+  const container = document.getElementById(vitrine.containerId);
+  if (!container) return;
+  if (reiniciar) {
+    vitrine.produtos = Array.isArray(produtos) ? produtos : [];
+    vitrine.inicio = 0;
+  }
+  container.replaceChildren();
+  if (!vitrine.produtos.length) {
+    estado(container, vitrine.mensagemVazia);
+    atualizarBotaoVitrine(tipo);
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  vitrine.produtos
+    .slice(vitrine.inicio, vitrine.inicio + LIMITE_PRODUTOS_HOME)
+    .forEach((produto) => {
+      const card = criarCardProduto(produto);
+      if (card) fragment.appendChild(card);
+    });
+  container.appendChild(fragment);
+  atualizarBotaoVitrine(tipo);
+}
+
+function mostrarOutrosDaVitrine(tipo) {
+  const vitrine = vitrinesRotativas[tipo];
+  if (!vitrine || vitrine.produtos.length <= LIMITE_PRODUTOS_HOME) return;
+  vitrine.inicio += LIMITE_PRODUTOS_HOME;
+  if (vitrine.inicio >= vitrine.produtos.length) vitrine.inicio = 0;
+  renderizarVitrineRotativa(tipo, vitrine.produtos, false);
+}
+
 function renderizarCategorias(produtos) {
   const container = document.getElementById('categoriasHomeGrid');
   if (!container) return;
@@ -105,7 +171,7 @@ function renderizarNovos(produtos) {
     .sort((a, b) => dataProduto(b) - dataProduto(a))
     .slice(0, LIMITE_RECENTES_VARIAVEIS);
   const recentes = ordenarRotacaoVitrine(candidatosRecentes, 'novos');
-  renderizarCards(document.getElementById('novosProdutosGrid'), recentes, 'Ainda não existem produtos com data de publicação disponível.');
+  renderizarVitrineRotativa('novos', recentes);
 }
 
 function temDescontoReal(produto) {
@@ -122,7 +188,7 @@ function renderizarOfertas(produtos) {
     section?.remove();
     return;
   }
-  renderizarCards(document.getElementById('ofertasReaisGrid'), ofertas, 'Não existem ofertas publicadas neste momento.');
+  renderizarVitrineRotativa('ofertas', ofertas);
 }
 
 function ligarPesquisaHero() {
@@ -151,6 +217,8 @@ function atualizarCtaAutenticacao(user) {
 
 async function iniciarHomepage() {
   ligarPesquisaHero();
+  document.getElementById('verOutrasOfertas')?.addEventListener('click', () => mostrarOutrosDaVitrine('ofertas'));
+  document.getElementById('verOutrosNovos')?.addEventListener('click', () => mostrarOutrosDaVitrine('novos'));
   atualizarCtaAutenticacao(auth.currentUser);
   auth._listeners.add(atualizarCtaAutenticacao);
     // A navegação por categoria não depende da rede; ela aparece logo ao
