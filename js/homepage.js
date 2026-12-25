@@ -1,10 +1,41 @@
-import { carregarCatalogo, criarCardProduto } from './catalogo.js?v=9-vitrine-rotativa';
+import { carregarCatalogo, criarCardProduto } from './catalogo.js?v=10-vitrines-rotativas';
 import { CATEGORIAS_VORA } from './categorias-vora.js';
 import { auth } from './config.js';
 import { extrairValorNumerico, escapeHTML } from './utils.js';
 
 const LIMITE_PRODUTOS_HOME = 8;
+const LIMITE_RECENTES_VARIAVEIS = 24;
 let produtosHomepagePromise = null;
+
+function criarSementeVitrine() {
+  const valores = new Uint32Array(2);
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(valores);
+    return `${Date.now().toString(36)}-${valores[0].toString(36)}${valores[1].toString(36)}`;
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+// A semente é criada uma vez por abertura. As duas vitrines variam na próxima
+// atualização, mas não mudam enquanto a pessoa está a consultar a página.
+const sementeVitrines = criarSementeVitrine();
+
+function chaveRotacaoVitrine(produto, sufixo = '') {
+  const texto = `${sementeVitrines}:${sufixo}:${String(produto?.id || '')}`;
+  let hash = 2166136261;
+  for (let indice = 0; indice < texto.length; indice += 1) {
+    hash ^= texto.charCodeAt(indice);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function ordenarRotacaoVitrine(produtos, sufixo) {
+  return [...produtos].sort((a, b) => {
+    const diferenca = chaveRotacaoVitrine(a, sufixo) - chaveRotacaoVitrine(b, sufixo);
+    return diferenca || String(a?.id || '').localeCompare(String(b?.id || ''));
+  });
+}
 
 function produtoValido(produto) {
   return produto?.ativo !== false
@@ -66,10 +97,14 @@ function renderizarCategorias(produtos) {
 }
 
 function renderizarNovos(produtos) {
-  const recentes = [...produtos]
+  // Continua a mostrar apenas produtos recentes, mas alterna quais aparecem
+  // entre os lançamentos mais novos em cada nova abertura da página.
+  const candidatosRecentes = [...produtos]
     .filter(produtoValido)
     .filter((produto) => dataProduto(produto) > 0)
-    .sort((a, b) => dataProduto(b) - dataProduto(a));
+    .sort((a, b) => dataProduto(b) - dataProduto(a))
+    .slice(0, LIMITE_RECENTES_VARIAVEIS);
+  const recentes = ordenarRotacaoVitrine(candidatosRecentes, 'novos');
   renderizarCards(document.getElementById('novosProdutosGrid'), recentes, 'Ainda não existem produtos com data de publicação disponível.');
 }
 
@@ -81,7 +116,7 @@ function temDescontoReal(produto) {
 }
 
 function renderizarOfertas(produtos) {
-  const ofertas = produtos.filter(produtoValido).filter(temDescontoReal);
+  const ofertas = ordenarRotacaoVitrine(produtos.filter(produtoValido).filter(temDescontoReal), 'ofertas');
   const section = document.querySelector('[aria-labelledby="tituloOfertasReais"]');
   if (!ofertas.length) {
     section?.remove();
@@ -127,7 +162,11 @@ async function iniciarHomepage() {
 
 function carregarProdutosHomepage() {
     if (produtosHomepagePromise) return produtosHomepagePromise;
-    produtosHomepagePromise = carregarCatalogo({ limite: 50, ordenacao: 'mais-recentes' })
+    produtosHomepagePromise = carregarCatalogo({
+        limite: 50,
+        ordenacao: 'aleatorio',
+        semente: sementeVitrines
+    })
         .then((produtos) => {
             renderizarCategorias(produtos);
             renderizarNovos(produtos);

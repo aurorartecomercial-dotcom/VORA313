@@ -319,6 +319,7 @@ export async function carregarCatalogo(opcoes = {}) {
     minAvaliacao: Number(opcoes?.minAvaliacao || 0),
     dataDias: Number(opcoes?.dataDias || 0),
     ordenacao: opcoes?.ordenacao || 'relevancia',
+    semente: opcoes?.semente || '',
     limite,
     offset: Number(opcoes?.offset || 0)
   });
