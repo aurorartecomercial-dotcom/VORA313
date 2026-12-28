@@ -18,6 +18,8 @@ let dashboardOperacional = { estado: 'loading', dados: null, erro: '' };
 const secoesCarregadas = { videos: false, financas: false, promocoes: false };
 let viewAtual = 'resumo';
 let modoRecuperacao = /(?:^|[?&#])type=recovery(?:&|#|$)/.test(location.href) || new URLSearchParams(location.search).has('code');
+const LIMITE_IMAGENS_PRODUTO = 8;
+let urlsPreviewImagensProduto = [];
 
 function mensagem(texto, ok = true) {
   const box = $('vendMensagem');
@@ -1055,12 +1057,101 @@ function instalarCampoVariacoes(form) {
   descricao.before(label);
 }
 
+function imagensDoCampo(valor = $('vendImagens')?.value) {
+  return String(valor || '').split(',').map((url) => url.trim()).filter(Boolean);
+}
+
+function definirAjudaImagens(texto, alerta = false) {
+  const ajuda = $('vendImagemQualidade');
+  if (!ajuda) return;
+  ajuda.textContent = texto;
+  ajuda.classList.toggle('seller-image-help-alert', alerta);
+}
+
+function limparPreviewImagensProduto() {
+  urlsPreviewImagensProduto.forEach((url) => URL.revokeObjectURL(url));
+  urlsPreviewImagensProduto = [];
+  const preview = $('vendImagemPreview');
+  if (preview) {
+    preview.replaceChildren();
+    preview.hidden = true;
+  }
+  definirAjudaImagens('Use imagens nítidas de pelo menos 800 × 800 px. A primeira imagem será mostrada como capa do produto.');
+}
+
+function dimensoesDaImagem(arquivo) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(arquivo);
+    const imagem = new Image();
+    const concluir = (dados) => {
+      URL.revokeObjectURL(url);
+      resolve(dados);
+    };
+    imagem.onload = () => concluir({ largura: imagem.naturalWidth, altura: imagem.naturalHeight });
+    imagem.onerror = () => concluir(null);
+    imagem.src = url;
+  });
+}
+
+async function atualizarPreviewImagensProduto() {
+  limparPreviewImagensProduto();
+  const input = $('vendImagemUpload'); const preview = $('vendImagemPreview');
+  const ficheiros = Array.from(input?.files || []);
+  if (!ficheiros.length || !preview) return;
+  const existentes = imagensDoCampo().length;
+  const espacosDisponiveis = Math.max(0, LIMITE_IMAGENS_PRODUTO - existentes);
+  const selecionados = ficheiros.slice(0, espacosDisponiveis);
+  if (!selecionados.length) {
+    definirAjudaImagens(`Este produto já tem ${existentes} imagens. O limite é de ${LIMITE_IMAGENS_PRODUTO}.`, true);
+    return;
+  }
+  const detalhes = await Promise.all(selecionados.map(async (arquivo, indice) => ({
+    arquivo,
+    indice,
+    tipoValido: /^image\/(jpeg|png|webp|gif)$/i.test(arquivo.type),
+    dimensoes: /^image\/(jpeg|png|webp|gif)$/i.test(arquivo.type) ? await dimensoesDaImagem(arquivo) : null
+  })));
+  let imagemPequena = false; let tipoInvalido = false;
+  detalhes.forEach(({ arquivo, indice, tipoValido, dimensoes }) => {
+    const item = document.createElement('article');
+    item.className = 'seller-image-preview-item';
+    if (tipoValido) {
+      const imagem = document.createElement('img');
+      const url = URL.createObjectURL(arquivo);
+      urlsPreviewImagensProduto.push(url);
+      imagem.src = url;
+      imagem.alt = `Pré-visualização de ${arquivo.name}`;
+      item.append(imagem);
+    }
+    const texto = document.createElement('div');
+    const numero = existentes + indice + 1;
+    const papel = numero === 1 ? 'Capa principal' : `Imagem ${numero}`;
+    const tamanho = dimensoes ? `${dimensoes.largura} × ${dimensoes.altura} px` : 'Formato não reconhecido';
+    texto.innerHTML = `<strong>${papel}</strong><span>${tamanho}</span>`;
+    item.append(texto);
+    preview.append(item);
+    if (!tipoValido) tipoInvalido = true;
+    if (dimensoes && (dimensoes.largura < 800 || dimensoes.altura < 800)) imagemPequena = true;
+  });
+  preview.hidden = false;
+  if (ficheiros.length > espacosDisponiveis) {
+    definirAjudaImagens(`Só pode adicionar mais ${espacosDisponiveis} imagem(ns); o limite por produto é ${LIMITE_IMAGENS_PRODUTO}.`, true);
+  } else if (tipoInvalido) {
+    definirAjudaImagens('Use apenas imagens JPG, PNG, WEBP ou GIF.', true);
+  } else if (imagemPequena) {
+    definirAjudaImagens('Algumas imagens são pequenas. Para um resultado mais nítido, use pelo menos 800 × 800 px.', true);
+  } else {
+    definirAjudaImagens('Pré-visualização pronta. A primeira imagem será a capa do produto.');
+  }
+}
+
 function abrirEditorProduto(produto = null) {
   if (!lojaAtiva()) return mensagem('A loja precisa estar aprovada para gerir produtos.', false);
   const editor = $('produtoEditor'); const form = $('formProdutoVendedor');
   instalarCampoVariacoes(form);
   editor.hidden = false;
   form.reset(); form.dataset.editId = '';
+  limparPreviewImagensProduto();
   form.elements.namedItem('estoque').value = '1';
   setTexto('vendFormProdutoTitulo', produto ? 'Editar produto' : 'Novo produto');
   if (produto) {
@@ -1076,6 +1167,7 @@ function fecharEditorProduto() {
   $('produtoEditor').hidden = true;
   $('formProdutoVendedor').reset();
   $('formProdutoVendedor').dataset.editId = '';
+  limparPreviewImagensProduto();
 }
 
 async function salvarProduto(evento) {
@@ -1085,7 +1177,9 @@ async function salvarProduto(evento) {
   let variacoes;
   try { variacoes = variacoesDoTexto(dados.variacoes); }
   catch (erro) { return mensagem(erroTexto(erro), false); }
-  const produto = { nome: dados.nome, categoria: dados.categoria, subcategoria: dados.subcategoria || '', preco: dados.preco, precoAntigo: dados.precoAntigo, desconto: dados.desconto, parcelas: dados.parcelas, marca: dados.marca, sku: dados.sku, tag: dados.tag, estoque: Number(dados.estoque), descricao: dados.descricao, imagens: String(dados.imagens || '').split(',').map((valor) => valor.trim()).filter(Boolean), variacoes, freteGratis: form.elements.namedItem('freteGratis').checked };
+  const imagens = imagensDoCampo(dados.imagens);
+  if (imagens.length > LIMITE_IMAGENS_PRODUTO) return mensagem(`Use no máximo ${LIMITE_IMAGENS_PRODUTO} imagens por produto.`, false);
+  const produto = { nome: dados.nome, categoria: dados.categoria, subcategoria: dados.subcategoria || '', preco: dados.preco, precoAntigo: dados.precoAntigo, desconto: dados.desconto, parcelas: dados.parcelas, marca: dados.marca, sku: dados.sku, tag: dados.tag, estoque: Number(dados.estoque), descricao: dados.descricao, imagens, variacoes, freteGratis: form.elements.namedItem('freteGratis').checked };
   try {
     const resultado = await guardarProduto(produto, form.dataset.editId || null);
     const produtoId = form.dataset.editId || resultado?.data?.produtoId || resultado?.data?.id || resultado?.produtoId || resultado?.id;
@@ -1100,6 +1194,8 @@ async function enviarImagensProduto() {
   const input = $('vendImagemUpload');
   if (!input.files?.length) return mensagem('Selecione pelo menos uma imagem.', false);
   try {
+    const existentes = imagensDoCampo().length;
+    if (existentes + input.files.length > LIMITE_IMAGENS_PRODUTO) throw new Error(`Use no máximo ${LIMITE_IMAGENS_PRODUTO} imagens por produto.`);
     const urls = [];
     for (const arquivo of input.files) {
       if (!/^image\/(jpeg|png|webp|gif)$/i.test(arquivo.type)) throw new Error('Use imagem JPG, PNG, WEBP ou GIF.');
@@ -1111,6 +1207,7 @@ async function enviarImagensProduto() {
     }
     $('vendImagens').value = [$('vendImagens').value, ...urls].filter(Boolean).join(', ');
     input.value = '';
+    limparPreviewImagensProduto();
     mensagem('Imagens enviadas. Clique em guardar produto para as associar ao catálogo.');
   } catch (erro) { mensagem(erroTexto(erro), false); }
 }
@@ -1216,6 +1313,7 @@ function ligarEventos() {
   $('btnFecharProduto').addEventListener('click', fecharEditorProduto);
   $('btnCancelarProduto').addEventListener('click', fecharEditorProduto);
   $('btnUploadVendedor').addEventListener('click', enviarImagensProduto);
+  $('vendImagemUpload').addEventListener('change', () => { void atualizarPreviewImagensProduto(); });
   $('btnLogoUpload').addEventListener('click', enviarLogo);
   $('btnLevantamento').addEventListener('click', solicitarLevantamento);
   $('btnSolicitarDestaque').addEventListener('click', solicitarDestaque);

@@ -3408,3 +3408,59 @@ body.modo-escuro .detalhe-visualizacoes{border-color:#385c51;background:#192b26;
   .vora-home-section-actions{width:100%;justify-content:space-between}
   .vora-home-rotate-btn{padding:8px 12px}
 }
+
+/* Fotografias de produtos: área consistente no catálogo e orientação no painel do vendedor. */
+.produto-imagem img{
+  box-sizing:border-box;
+  padding:7px;
+  object-position:center;
+}
+.produto-imagem::after{
+  content:'';
+  position:absolute;
+  inset:0;
+  border:1px solid rgba(7,88,70,.08);
+  border-radius:inherit;
+  pointer-events:none;
+}
+.seller-image-help{
+  margin:-2px 0 2px;
+  padding:10px 12px;
+  border:1px solid #dbe8e2;
+  border-radius:10px;
+  background:#f4faf7;
+  color:#376358;
+  font-size:12px;
+  line-height:1.45;
+}
+.seller-image-help.seller-image-help-alert{
+  color:#8b5911;
+  background:#fff8e8;
+  border-color:#efd795;
+}
+.seller-image-preview{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(130px,1fr));
+  gap:10px;
+}
+.seller-image-preview[hidden]{display:none}
+.seller-image-preview-item{
+  overflow:hidden;
+  border:1px solid #dbe8e2;
+  border-radius:12px;
+  background:#fff;
+}
+.seller-image-preview-item img{
+  display:block;
+  width:100%;
+  height:100px;
+  object-fit:contain;
+  padding:6px;
+  box-sizing:border-box;
+  background:#f8fbfa;
+}
+.seller-image-preview-item div{padding:8px 9px}
+.seller-image-preview-item strong,
+.seller-image-preview-item span{display:block}
+.seller-image-preview-item strong{color:#075946;font-size:12px}
+.seller-image-preview-item span{margin-top:2px;color:#71837c;font-size:11px}

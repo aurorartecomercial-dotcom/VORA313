@@ -18,9 +18,9 @@ let paginaProdutosDaLoja = 1;
 const PRODUTOS_POR_PAGINA_LOJA = 8;
 const CAMPOS_PRODUTO_LOJA = 'id,ordem,nome,categoria,preco,preco_valor,preco_antigo,desconto,parcelas,frete_gratis,descricao,imagens,marca,sku,tag,estoque,vendedor_id,vendedor_nome,status_aprovacao,ativo,vendedor_ativo,monetizacao,criado_em,atualizado_em';
 const PRODUTOS_DEMO = [
-  { id: 'demo-1', nome: 'Smartphone VORA X Pro 256GB', preco: '245.000 Kz', categoria: 'Tecnologia', imagens: ['oferta-4-smartphones.png'], estoque: 8, freteGratis: true, vendedorNome: 'Kwanza Tech', ativo: true, monetizacao: { destaque: true } },
-  { id: 'demo-2', nome: 'Relógio Smart Premium', preco: '58.500 Kz', categoria: 'Acessórios', imagens: ['oferta-6-semana.png'], estoque: 4, vendedorNome: 'Kwanza Tech', ativo: true, monetizacao: { destaque: true } },
-  { id: 'demo-3', nome: 'Fones Bluetooth Pro ANC', preco: '42.900 Kz', categoria: 'Tecnologia', imagens: ['oferta-1-tecnologia.png'], estoque: 12, vendedorNome: 'Kwanza Tech', ativo: true }
+  { id: 'demo-1', nome: 'Smartphone VORA X Pro 256GB', preco: '245.000 Kz', categoria: 'Tecnologia', imagens: ['assets/visual/oferta-4-smartphones-otimizada.jpg'], estoque: 8, freteGratis: true, vendedorNome: 'Kwanza Tech', ativo: true, monetizacao: { destaque: true } },
+  { id: 'demo-2', nome: 'Relógio Smart Premium', preco: '58.500 Kz', categoria: 'Acessórios', imagens: ['assets/visual/oferta-6-semana-otimizada.jpg'], estoque: 4, vendedorNome: 'Kwanza Tech', ativo: true, monetizacao: { destaque: true } },
+  { id: 'demo-3', nome: 'Fones Bluetooth Pro ANC', preco: '42.900 Kz', categoria: 'Tecnologia', imagens: ['assets/visual/oferta-1-tecnologia-otimizada.jpg'], estoque: 12, vendedorNome: 'Kwanza Tech', ativo: true }
 ];
 
 // A medição não interfere no carregamento da vitrine e só envia um
@@ -677,23 +677,23 @@ function carregarDemo() {
     editorial_moda: {
       nomeLoja: 'Atelier Horizonte', categoria: 'Moda', morada: 'Luanda, Angola',
       descricao: 'Uma montra editorial para ver o look completo, os detalhes e o caimento de cada peça.',
-      capaUrl: 'oferta-2-moda.png', editorialColecao: 'Coleção Primavera',
+      capaUrl: 'assets/visual/oferta-2-moda-otimizada.jpg', editorialColecao: 'Coleção Primavera',
       editorialTitulo: 'Peças que falam por si.',
       editorialChamada: 'Looks completos, fotografados para veres o conjunto com clareza.',
       produtos: [
-        { id: 'demo-moda-1', nome: 'Vestido Aurora em linho', preco: '38.500 Kz', categoria: 'Moda', imagens: ['oferta-2-moda.png'], estoque: 6, vendedorNome: 'Atelier Horizonte', ativo: true, monetizacao: { destaque: true } },
-        { id: 'demo-moda-2', nome: 'Conjunto urbano essencial', preco: '29.900 Kz', categoria: 'Moda', imagens: ['oferta-2-moda.png'], estoque: 4, vendedorNome: 'Atelier Horizonte', ativo: true }
+        { id: 'demo-moda-1', nome: 'Vestido Aurora em linho', preco: '38.500 Kz', categoria: 'Moda', imagens: ['assets/visual/oferta-2-moda-otimizada.jpg'], estoque: 6, vendedorNome: 'Atelier Horizonte', ativo: true, monetizacao: { destaque: true } },
+        { id: 'demo-moda-2', nome: 'Conjunto urbano essencial', preco: '29.900 Kz', categoria: 'Moda', imagens: ['assets/visual/oferta-2-moda-otimizada.jpg'], estoque: 4, vendedorNome: 'Atelier Horizonte', ativo: true }
       ]
     },
     editorial_beleza: {
       nomeLoja: 'Casa Aura', categoria: 'Beleza', morada: 'Talatona, Luanda',
       descricao: 'Uma seleção de cuidados e beleza apresentada como uma revista de autocuidado.',
-      capaUrl: 'oferta-5-beleza.png', editorialColecao: 'Ritual de autocuidado',
+      capaUrl: 'assets/visual/oferta-5-beleza-otimizada.jpg', editorialColecao: 'Ritual de autocuidado',
       editorialTitulo: 'A sua rotina começa aqui.',
       editorialChamada: 'Produtos escolhidos para cuidar, realçar e inspirar todos os dias.',
       produtos: [
-        { id: 'demo-beleza-1', nome: 'Kit cuidado e beleza', preco: '24.500 Kz', categoria: 'Beleza', imagens: ['oferta-5-beleza.png'], estoque: 8, vendedorNome: 'Casa Aura', ativo: true, monetizacao: { destaque: true } },
-        { id: 'demo-beleza-2', nome: 'Rotina essencial para a pele', preco: '18.900 Kz', categoria: 'Beleza', imagens: ['oferta-5-beleza.png'], estoque: 5, vendedorNome: 'Casa Aura', ativo: true }
+        { id: 'demo-beleza-1', nome: 'Kit cuidado e beleza', preco: '24.500 Kz', categoria: 'Beleza', imagens: ['assets/visual/oferta-5-beleza-otimizada.jpg'], estoque: 8, vendedorNome: 'Casa Aura', ativo: true, monetizacao: { destaque: true } },
+        { id: 'demo-beleza-2', nome: 'Rotina essencial para a pele', preco: '18.900 Kz', categoria: 'Beleza', imagens: ['assets/visual/oferta-5-beleza-otimizada.jpg'], estoque: 5, vendedorNome: 'Casa Aura', ativo: true }
       ]
     },
     editorial_livros: {

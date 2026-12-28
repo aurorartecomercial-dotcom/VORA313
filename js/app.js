@@ -356,12 +356,15 @@ async function carregarMaisProdutos() {
 async function renderizarDestaquesVora() {
     const grid = document.getElementById('destaquesVoraGrid');
     if (!grid) return;
+    const secao = grid.closest('section');
     try {
         const { data, error } = await supabase
             .from('produtos')
             .select('id,ordem,nome,categoria,preco,preco_valor,preco_antigo,desconto,parcelas,frete_gratis,descricao,imagens,marca,sku,tag,estoque,vendedor_id,vendedor_nome,monetizacao,criado_em,atualizado_em')
             .eq('ativo', true).eq('vendedor_ativo', true).eq('status_aprovacao', 'aprovado')
-            .order('criado_em', { ascending: false }).limit(12);
+            // Procura numa margem maior porque os produtos patrocinados podem
+            // não estar entre os últimos 12 produtos publicados.
+            .order('criado_em', { ascending: false }).limit(60);
         if (error) throw error;
         const destaques = (data || []).filter((p) => {
             if (p?.monetizacao?.destaque !== true) return false;
@@ -369,12 +372,16 @@ async function renderizarDestaquesVora() {
             if (!fim) return true;
             const d = new Date(fim);
             return Number.isNaN(d.getTime()) || d.getTime() > Date.now();
-        });
+        }).slice(0, 12);
         grid.replaceChildren();
         if (!destaques.length) {
-            grid.innerHTML = '<div class="destaques-vazio"><strong>⭐ Ainda não existem produtos patrocinados</strong><span>Os produtos destacados pelos vendedores aparecerão aqui automaticamente.</span><a href="vendedor.html">Quero vender na VORA →</a></div>';
+            // Sem patrocinados, não deixar uma faixa grande vazia entre as
+            // categorias e as ofertas. A secção volta automaticamente quando
+            // houver um produto destacado e publicado.
+            secao?.setAttribute('hidden', '');
             return;
         }
+        secao?.removeAttribute('hidden');
     const { buscarCatalogo } = await import('./catalogo.js?v=10-vitrines-rotativas');
         const ids = new Set(destaques.map((p) => String(p.id)));
         const resultado = await buscarCatalogo({ ordenacao: 'mais-recentes', limite: 50 });
@@ -385,6 +392,7 @@ async function renderizarDestaquesVora() {
     } catch (error) {
         console.warn('Não foi possível carregar os destaques:', error);
         grid.replaceChildren();
+        secao?.setAttribute('hidden', '');
     }
 }
 
