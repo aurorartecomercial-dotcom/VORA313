@@ -1,4 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
+import { calcularFrete as calcularFreteComTarifa, calcularPacote } from '../_shared/logistica.mjs';
+import { validarAssinaturaHmac } from '../_shared/payment-webhook.mjs';
+import { normalizarGtin as normalizarGtinCompartilhado } from '../_shared/gtin.mjs';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 // Projetos Supabase recentes disponibilizam as chaves seguras num mapa JSON.
@@ -21,7 +24,7 @@ function cors(req: Request) {
   const permitida = ORIGENS_PERMITIDAS.has(origem);
   return {
     ...(permitida ? { 'Access-Control-Allow-Origin': origem, Vary: 'Origin' } : {}),
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-vora-signature',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
@@ -29,13 +32,6 @@ function cors(req: Request) {
   };
 };
 
-const FRETES: Record<string, number> = {
-  'Luanda Centro': 1000, Ingombota: 1000, Maianga: 1200, Rangel: 1500, Cazenga: 2000,
-  Viana: 3500, Talatona: 4000, Kilamba: 4500, Benfica: 3000,
-  'Ondjiva (Cunene)': 1500, 'Cuanhama (Ondjiva)': 1500, 'Ombadja (Xangongo)': 2500,
-  'Cuvelai (Cunene)': 2500, 'Namacunde (Santa Clara)': 2000, 'Curoca (Cunene)': 3500,
-  'Cahama (Cunene)': 3000, 'Outro (Cunene)': 4000
-};
 const ESTADOS = new Set(['aguardando_pagamento','pago','em_preparacao','enviado','entregue','cancelado']);
 const METODOS_PAGAMENTO = new Set(['multicaixa_express', 'multicaixa_referencia', 'cartao', 'transferencia_manual']);
 const COMISSAO_PADRAO = 7;
@@ -47,6 +43,63 @@ const MIME_VIDEO = new Set(['video/mp4', 'video/webm']);
 const TAMANHO_VIDEO_MAXIMO = 100 * 1024 * 1024;
 const DURACAO_VIDEO_MAXIMA = 60;
 const LIMITE_VIDEOS_POR_VENDEDOR = 7;
+
+function erroLogistica(causa: unknown) {
+  const erro = causa as { message?: unknown } | null;
+  const mensagem = typeof erro?.message === 'string' ? erro.message : '';
+  if (/zona ainda não|não está disponível nesta zona/i.test(mensagem)) err(mensagem, 'failed_precondition');
+  if (/inválid|deve conter|quantidade|dimensão|peso|divisor|modalidade/i.test(mensagem)) err(mensagem);
+  err('Não foi possível calcular o frete com o tarifário atual.', 'failed_precondition');
+}
+
+async function tarifaEntrega(provincia: string, municipio: string, bairro: string) {
+  let consulta = db.from('tarifas_entrega').select('*').eq('ativo', true);
+  if (provincia && municipio) consulta = consulta.eq('provincia', provincia).eq('municipio', municipio);
+  else if (bairro) consulta = consulta.eq('chave_legado', bairro);
+  else err('Informe a província e o município de entrega.');
+  const { data, error } = await consulta.limit(1).maybeSingle();
+  if (error?.code === '42P01' || error?.code === '42703') {
+    err('A logística ainda não está configurada. Execute a migration 040 e publique novamente a Edge Function api.', 'failed_precondition');
+  }
+  if (error) throw error;
+  if (!data) err('Ainda não há tarifa de entrega configurada para esta zona.', 'failed_precondition');
+  return data;
+}
+
+function itensParaFrete(produtos: any[], quantidades: Map<string, number>) {
+  return produtos.map((produto) => ({
+    quantidade: quantidades.get(String(produto.id)) || 0,
+    pesoKg: produto.peso_kg ?? 0.5,
+    comprimentoCm: produto.comprimento_cm ?? 0,
+    larguraCm: produto.largura_cm ?? 0,
+    alturaCm: produto.altura_cm ?? 0
+  }));
+}
+
+async function calcularFreteCheckout(req: Request, input: any) {
+  await requireUser(req);
+  if (!Array.isArray(input?.itens) || input.itens.length < 1 || input.itens.length > 30) err('O carrinho é inválido.');
+  const provincia = text(input?.provincia, 'Província', 80, false);
+  const municipio = text(input?.municipio, 'Município', 100, false);
+  const bairro = text(input?.bairro, 'Zona de entrega', 80, false);
+  const modalidade = text(input?.modalidade, 'Modalidade', 20, false).toLowerCase() || 'padrao';
+  const quantidades = new Map<string, number>();
+  for (const item of input.itens) {
+    const id = text(item?.produtoId, 'Produto', 128);
+    const quantidade = intPos(item?.quantidade, 'Quantidade', 20);
+    quantidades.set(id, (quantidades.get(id) || 0) + quantidade);
+  }
+  const ids = [...quantidades.keys()];
+  const { data: produtos, error } = await db.from('produtos')
+    .select('id,peso_kg,comprimento_cm,largura_cm,altura_cm')
+    .in('id', ids).eq('ativo', true).eq('vendedor_ativo', true).eq('status_aprovacao', 'aprovado');
+  if (error) throw error;
+  if ((produtos || []).length !== ids.length) err('Um produto do carrinho já não está disponível.', 'not_found');
+  const tarifa = await tarifaEntrega(provincia, municipio, bairro);
+  try {
+    return { ...calcularFreteComTarifa(tarifa, itensParaFrete(produtos || [], quantidades), modalidade), provincia: tarifa.provincia, municipio: tarifa.municipio, zona: tarifa.chave_legado, sandbox: true };
+  } catch (causa) { erroLogistica(causa); }
+}
 
 function err(message: string, code = 'bad_request'): never { throw Object.assign(new Error(message), { code }); }
 function detalhesErroParaLog(causa: unknown) {
@@ -83,6 +136,17 @@ function falhaInfraestruturaVideo(causa: unknown, etapa: string): never {
 }
 function text(v: unknown, field: string, max: number, required = true) { const x = typeof v === 'string' ? v.trim() : ''; if (required && !x) err(`${field} é obrigatório.`); if (x.length > max) err(`${field} excede o limite permitido.`); return x; }
 function intPos(v: unknown, field: string, max = 100) { const x = Number(v); if (!Number.isInteger(x) || x < 1 || x > max) err(`${field} é inválido.`); return x; }
+function medidaOpcional(v: unknown, field: string, max: number) {
+  if (v === undefined || v === null || v === '') return null;
+  const valor = Number(v);
+  if (!Number.isFinite(valor) || valor <= 0 || valor > max) err(`${field} deve ser maior que zero e inferior a ${max}.`);
+  return Math.round(valor * 1000) / 1000;
+}
+function normalizarGtin(v: unknown) {
+  const bruto = text(v, 'GTIN', 24, false);
+  try { return normalizarGtinCompartilhado(bruto); }
+  catch (causa) { err(causa instanceof Error ? causa.message : 'GTIN inválido.'); }
+}
 function urlHttps(valor: unknown, field: string, max = 1200) {
   const original = text(valor, field, max, false);
   if (!original) return '';
@@ -517,14 +581,16 @@ async function criarPedido(req:Request, input:any){
     pedidoId:p.id,codigoRastreio:p.codigo_rastreio,numeroFatura:p.numero_fatura,status:p.status,
     subtotal:Number(p.subtotal||0),frete:Number(p.frete||0),valorDesconto:Number(p.valor_desconto||0),
     valorTotal:Number(p.valor_total||0),itens:camelRow(p.itens||[]),cupomAplicado:camelRow(p.cupom_aplicado),
-    cliente:{nome:p.nome_cliente,telefone:p.telefone_cliente,nif:p.nif_cliente,morada:p.morada_cliente,bairro:p.bairro},
+    cliente:{nome:p.nome_cliente,telefone:p.telefone_cliente,nif:p.nif_cliente,morada:p.morada_cliente,bairro:p.bairro,provincia:p.provincia,municipio:p.municipio},
+    modalidadeEnvio:p.modalidade_envio||'padrao',
     emitidoEm:p.criado_em||p.data_hora||null,expiraEm:p.expira_em||null,pagamento:camelRow(p.pagamento||{})
   });
   const {data:existente,error:existenteErro}=await db.from('vendas').select('*').eq('uid_cliente',user.id).eq('idempotency_key',idempotencyKey).maybeSingle();
   if(existenteErro)throw existenteErro;
   if(existente)return pedidoResposta(existente);
-  const cliente={nome:text(input.cliente?.nome,'Nome',120),telefone:text(input.cliente?.telefone,'Telefone',15),nif:text(input.cliente?.nif,'NIF',10),morada:text(input.cliente?.morada,'Morada',300,false),bairro:text(input.cliente?.bairro,'Bairro',80),observacao:text(input.cliente?.observacao,'Observação',500,false)};
-  if(!/^\d{9,15}$/.test(cliente.telefone))err('Telefone inválido.'); if(!/^\d{10}$/.test(cliente.nif))err('NIF inválido.'); if(!(cliente.bairro in FRETES))err('Bairro não atendido.');
+  const cliente={nome:text(input.cliente?.nome,'Nome',120),telefone:text(input.cliente?.telefone,'Telefone',15),nif:text(input.cliente?.nif,'NIF',10),morada:text(input.cliente?.morada,'Morada',300,false),bairro:text(input.cliente?.bairro,'Zona',80,false),provincia:text(input.cliente?.provincia,'Província',80,false),municipio:text(input.cliente?.municipio,'Município',100,false),modalidadeEnvio:text(input.modalidadeEnvio||input.cliente?.modalidadeEnvio,'Modalidade de envio',20,false).toLowerCase()||'padrao',observacao:text(input.cliente?.observacao,'Observação',500,false)};
+  if(!/^\d{9,15}$/.test(cliente.telefone))err('Telefone inválido.'); if(!/^\d{10}$/.test(cliente.nif))err('NIF inválido.'); if(!cliente.bairro&&!cliente.municipio)err('Informe a zona de entrega.');
+  if (!['full','flex','padrao'].includes(cliente.modalidadeEnvio)) err('Modalidade de envio inválida.');
   const entradas = input.itens.map((item: any) => ({
     produtoId: text(item?.produtoId, 'Produto', 128),
     quantidade: intPos(item?.quantidade, 'Quantidade', 20),
@@ -549,13 +615,27 @@ async function criarPedido(req:Request, input:any){
       const bruto=pc*q;
       const com=Math.round(bruto*percentual/100);
       subtotal+=bruto;
-      itens.push({produtoId:p.id,nome:text(p.nome,'Nome do produto',160),quantidade:q,preco:money(pc),observacao:'',variacao:selecaoVariacaoSegura(configuradas,entrada.variacao),vendedorId:p.vendedor_id||'vora313',vendedorNome:p.vendedor_nome||'VORA 313',comissaoPercentual:percentual,valorBruto:money(bruto),comissaoVora:money(com),valorVendedor:money(bruto-com)});
+      itens.push({produtoId:p.id,nome:text(p.nome,'Nome do produto',160),quantidade:q,preco:money(pc),observacao:'',variacao:selecaoVariacaoSegura(configuradas,entrada.variacao),vendedorId:p.vendedor_id||'vora313',vendedorNome:p.vendedor_nome||'VORA 313',comissaoPercentual:percentual,valorBruto:money(bruto),comissaoVora:money(com),valorVendedor:money(bruto-com),pesoKg:Number(p.peso_kg||0.5),comprimentoCm:p.comprimento_cm||null,larguraCm:p.largura_cm||null,alturaCm:p.altura_cm||null});
     }
   }
   const codigoCupom=text(input.cupom,'Cupom',60,false).toUpperCase();let desconto=0;let cupomAplicado:any=null;
   if(codigoCupom){const {data:cupom}=await db.from('cupons').select('*').eq('codigo',codigoCupom).maybeSingle();if(!cupom||cupom.ativo!==true)err('Cupom inválido.','failed_precondition');if(cupom.uid_cliente&&cupom.uid_cliente!==user.id)err('Cupom indisponível.','failed_precondition');if(cupom.validade&&new Date(cupom.validade)<new Date())err('Cupom expirado.','failed_precondition');if(Number.isFinite(cupom.max_usos)&&Number(cupom.usos||0)>=Number(cupom.max_usos))err('Cupom atingiu o limite de uso.','failed_precondition');desconto=Math.round(subtotal*Number(cupom.percentual)/100);cupomAplicado={codigo:codigoCupom,percentual:Number(cupom.percentual)};}
-  const frete=FRETES[cliente.bairro]*100;const total=subtotal-desconto+frete;const comissao=itens.reduce((s,i)=>s+Math.round(Number(i.comissaoVora||0)*100),0);const receita=comissao+frete;const valorVend=subtotal-comissao;const id=crypto.randomUUID();const rastreio=code('VORA');const fatura=code('FR');const now=new Date();
-  const venda={id,codigo_rastreio:rastreio,numero_fatura:fatura,uid_cliente:user.id,status:'aguardando_pagamento',pagamento:{metodo:'multicaixa_manual',status:'pendente'},nome_cliente:cliente.nome,telefone_cliente:cliente.telefone,nif_cliente:cliente.nif,morada_cliente:cliente.morada,bairro:cliente.bairro,observacao:cliente.observacao,itens,produtos_resumo:itens.map(i=>`${i.nome} (x${i.quantidade})`).join(', '),total_itens:itens.reduce((s,i)=>s+i.quantidade,0),subtotal:money(subtotal),frete:money(frete),valor_desconto:money(desconto),valor_total:money(total),cupom_aplicado:cupomAplicado,monetizacao:{modelo:'comissao_por_venda',comissaoProdutos:money(comissao),receitaVora:money(receita),valorVendedores:money(valorVend),comissaoGerada:false},data_hora:now.toLocaleString('pt-AO',{timeZone:'Africa/Luanda'}),expira_em:new Date(now.getTime()+2*60*60*1000).toISOString(),idempotency_key:idempotencyKey,criado_em:now.toISOString(),atualizado_em:now.toISOString()};
+  const codigoAfiliado=text(input?.codigoAfiliado,'Código de afiliado',16,false).toUpperCase();
+  let afiliadoId:string|null=null;
+  if(codigoAfiliado){
+    if(!/^[A-Z0-9]{8,16}$/.test(codigoAfiliado))err('Código de afiliado inválido.');
+    const {data:afiliado,error:afiliadoErro}=await db.from('afiliados').select('id,uid_afiliado').eq('codigo',codigoAfiliado).eq('ativo',true).maybeSingle();
+    if(afiliadoErro)throw afiliadoErro;
+    if(!afiliado)err('Este link de afiliado já não está activo.','failed_precondition');
+    if(afiliado.uid_afiliado===user.id)err('Não é possível usar o seu próprio link de afiliado.','failed_precondition');
+    afiliadoId=afiliado.id;
+  }
+  const tarifa=await tarifaEntrega(cliente.provincia,cliente.municipio,cliente.bairro);
+  let cotacaoFrete:any;
+  try { cotacaoFrete=calcularFreteComTarifa(tarifa,itens.map((item)=>({quantidade:item.quantidade,pesoKg:item.pesoKg,comprimentoCm:item.comprimentoCm||0,larguraCm:item.larguraCm||0,alturaCm:item.alturaCm||0})),cliente.modalidadeEnvio); }
+  catch(causa) { erroLogistica(causa); }
+  const frete=Math.round(Number(cotacaoFrete.valor||0)*100);const total=subtotal-desconto+frete;const comissao=itens.reduce((s,i)=>s+Math.round(Number(i.comissaoVora||0)*100),0);const receita=comissao+frete;const valorVend=subtotal-comissao;const id=crypto.randomUUID();const rastreio=code('VORA');const fatura=code('FR');const now=new Date();
+  const venda={id,codigo_rastreio:rastreio,numero_fatura:fatura,uid_cliente:user.id,status:'aguardando_pagamento',pagamento:{metodo:'multicaixa_manual',status:'pendente'},nome_cliente:cliente.nome,telefone_cliente:cliente.telefone,nif_cliente:cliente.nif,morada_cliente:cliente.morada,bairro:cliente.bairro||tarifa.chave_legado,provincia:tarifa.provincia,municipio:tarifa.municipio,modalidade_envio:cliente.modalidadeEnvio,observacao:cliente.observacao,itens,produtos_resumo:itens.map(i=>`${i.nome} (x${i.quantidade})`).join(', '),total_itens:itens.reduce((s,i)=>s+i.quantidade,0),subtotal:money(subtotal),frete:money(frete),valor_desconto:money(desconto),valor_total:money(total),cupom_aplicado:cupomAplicado,monetizacao:{modelo:'comissao_por_venda',comissaoProdutos:money(comissao),receitaVora:money(receita),valorVendedores:money(valorVend),comissaoGerada:false},data_hora:now.toLocaleString('pt-AO',{timeZone:'Africa/Luanda'}),expira_em:new Date(now.getTime()+2*60*60*1000).toISOString(),idempotency_key:idempotencyKey,afiliado_id:afiliadoId,criado_em:now.toISOString(),atualizado_em:now.toISOString()};
   const itemRows=itens.map(i=>({...dbRow(i),id:crypto.randomUUID(),venda_id:id,produto_id:i.produtoId,nome:i.nome,quantidade:i.quantidade,preco:i.preco,observacao:i.observacao,variacao:i.variacao,vendedor_id:i.vendedorId==='vora313'?null:i.vendedorId,vendedor_nome:i.vendedorNome,comissao_percentual:i.comissaoPercentual,valor_bruto:i.valorBruto,comissao_vora:i.comissaoVora,valor_vendedor:i.valorVendedor}));
   const rastreioRow={codigo:rastreio,status:'aguardando_pagamento',criado_em:now.toISOString(),atualizado_em:now.toISOString()};
   const {error:saveError}=await db.rpc('criar_pedido_atomico',{p_venda:venda,p_itens:itemRows,p_rastreio:rastreioRow});
@@ -586,7 +666,11 @@ function respostaPagamento(p:any) {
     checkoutUrl: p.checkout_url || null,
     qrPayload: p.qr_payload || null,
     expiraEm: p.expira_em || null,
-    pagoEm: p.pago_em || null
+    pagoEm: p.pago_em || null,
+    sandbox: p.metadados?.sandbox === true,
+    instrucoes: p.metadados?.sandbox === true
+      ? 'Pagamento de demonstração. Não será debitado dinheiro real; a confirmação depende de webhook assinado ou da equipa VORA.'
+      : null
   };
 }
 
@@ -601,19 +685,31 @@ async function iniciarPagamentoPedido(req: Request, input: any) {
   }
   const idempotencyKey = chaveRecebida || code('PAY');
 
-  // Nesta primeira fase só o fluxo manual é disponibilizado. A integração
-  // automática permanece intacta e será ligada apenas quando existir gateway
-  // e credenciais reais configurados no backend.
-  if (metodo !== 'transferencia_manual') {
-    err('Este método ainda está em ativação pela VORA 313. Escolha transferência manual ou tente novamente quando o gateway estiver ativo.', 'not_configured');
+  let data: any;
+  let error: any;
+  if (metodo === 'transferencia_manual') {
+    ({ data, error } = await db.rpc('iniciar_pagamento_vora', {
+      p_venda_id: pedidoId,
+      p_uid_cliente: user.id,
+      p_metodo: metodo,
+      p_idempotency_key: idempotencyKey
+    }));
+  } else {
+    const banco = text(input?.banco, 'Banco ou rede', 12, false).toLowerCase() || 'visa';
+    if (metodo === 'cartao' && !['bai', 'bfa', 'bic', 'visa'].includes(banco)) err('Banco ou rede de cartão inválido.');
+    const provedores: Record<string, string> = {
+      multicaixa_express: 'mock_multicaixa_express',
+      multicaixa_referencia: 'mock_multicaixa_referencia',
+      cartao: `mock_${banco}`
+    };
+    ({ data, error } = await db.rpc('iniciar_pagamento_sandbox', {
+      p_venda_id: pedidoId,
+      p_uid_cliente: user.id,
+      p_metodo: metodo,
+      p_provedor: provedores[metodo],
+      p_idempotency_key: idempotencyKey
+    }));
   }
-
-  const { data, error } = await db.rpc('iniciar_pagamento_vora', {
-    p_venda_id: pedidoId,
-    p_uid_cliente: user.id,
-    p_metodo: metodo,
-    p_idempotency_key: idempotencyKey
-  });
   if (error) {
     const mensagem = String(error.message || '');
     if (/não encontrado/i.test(mensagem)) err('Pedido não encontrado.', 'not_found');
@@ -625,6 +721,45 @@ async function iniciarPagamentoPedido(req: Request, input: any) {
 
   const pagamento = data?.pagamento || data;
   return respostaPagamento(pagamento);
+}
+
+async function processarWebhookPagamentoSandbox(req: Request) {
+  const secret = Deno.env.get('VORA_SANDBOX_PAYMENT_WEBHOOK_SECRET');
+  if (!secret) err('O webhook sandbox não está configurado.', 'not_configured');
+  const tamanhoInformado = Number(req.headers.get('content-length') || 0);
+  if (Number.isFinite(tamanhoInformado) && tamanhoInformado > 16 * 1024) err('Webhook demasiado grande.', 'payload_too_large');
+  const bruto = await req.text();
+  if (new TextEncoder().encode(bruto).byteLength > 16 * 1024) err('Webhook demasiado grande.', 'payload_too_large');
+  if (!(await validarAssinaturaHmac(bruto, req.headers.get('x-vora-signature'), secret))) {
+    err('Assinatura do webhook inválida.', 'unauthenticated');
+  }
+  let input: any;
+  try { input = JSON.parse(bruto); } catch (_) { err('JSON do webhook inválido.'); }
+
+  const pagamentoId = text(input?.paymentId, 'Pagamento', 128);
+  const eventoId = text(input?.eventId, 'Evento', 128);
+  const provedor = text(input?.provider, 'Provedor', 40).toLowerCase();
+  const status = text(input?.status, 'Estado', 20).toLowerCase();
+  const moeda = text(input?.currency, 'Moeda', 8).toUpperCase();
+  const valor = Number(input?.amount);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pagamentoId)) err('Identificador de pagamento inválido.');
+  if (!/^[a-zA-Z0-9._:-]+$/.test(eventoId)) err('Identificador de evento inválido.');
+  if (!['mock_multicaixa_express', 'mock_multicaixa_referencia', 'mock_bai', 'mock_bfa', 'mock_bic', 'mock_visa'].includes(provedor)) err('Provedor sandbox inválido.');
+  if (!['pago', 'falhou'].includes(status)) err('Estado de pagamento inválido.');
+  if (moeda !== 'AOA' || !Number.isFinite(valor) || valor <= 0) err('Valor ou moeda inválidos.');
+  const provedorPagamentoId = text(input?.providerPaymentId, 'Referência do provedor', 128, false);
+
+  const { data, error } = await db.rpc('processar_pagamento_sandbox_webhook', {
+    p_pagamento_id: pagamentoId,
+    p_evento_externo_id: eventoId,
+    p_provedor: provedor,
+    p_status: status,
+    p_valor: valor,
+    p_moeda: moeda,
+    p_provedor_pagamento_id: provedorPagamentoId || null
+  });
+  if (error) throw error;
+  return camelRow(data);
 }
 
 async function consultarPagamentoPedido(req: Request, input: any) {
@@ -718,6 +853,13 @@ async function confirmarPagamentoManual(req: Request, input: any) {
   const admin = await requireAdmin(req);
   const pagamentoId = text(input?.pagamentoId, 'Pagamento', 128);
   const nota = text(input?.nota, 'Nota da confirmação', 600, false);
+  const { data: pagamento, error: consultaErro } = await db.from('pagamentos')
+    .select('metadados').eq('id', pagamentoId).maybeSingle();
+  if (consultaErro) throw consultaErro;
+  if (!pagamento) err('Pagamento não encontrado.', 'not_found');
+  if (pagamento.metadados?.sandbox === true) {
+    err('Pagamentos sandbox só podem ser confirmados por webhook assinado.', 'failed_precondition');
+  }
   const eventoExternoId = `MANUAL-${pagamentoId}-${crypto.randomUUID()}`;
   const { data, error } = await db.rpc('confirmar_pagamento_vora', {
     p_pagamento_id: pagamentoId,
@@ -756,6 +898,139 @@ async function obterDashboardVendedor(req: Request) {
   return camelRow(data);
 }
 
+async function criarCampanhaAds(req: Request, input: any) {
+  const user = await requireSeller(req);
+  const produtoId = text(input?.produtoId, 'Produto', 128);
+  const orcamento = Number(input?.orcamentoDiarioAoa);
+  const cpc = Number(input?.cpcOfertaAoa);
+  if (!Number.isFinite(orcamento) || orcamento < 1000 || orcamento > 5000000) err('O orçamento diário deve ficar entre 1.000 e 5.000.000 Kz.');
+  if (!Number.isFinite(cpc) || cpc < 50 || cpc > 100000 || cpc > orcamento) err('A oferta CPC deve ficar entre 50 Kz e o orçamento diário.');
+  const { data: produto, error: produtoErro } = await db.from('produtos')
+    .select('id,vendedor_id,ativo,status_aprovacao').eq('id', produtoId).maybeSingle();
+  if (produtoErro) throw produtoErro;
+  if (!produto || produto.vendedor_id !== user.id) err('Produto não pertence à sua loja.', 'permission_denied');
+  if (produto.ativo !== true || produto.status_aprovacao !== 'aprovado') err('Só é possível promover produtos publicados.', 'failed_precondition');
+  const { data, error } = await db.from('campanhas_ads').insert({
+    vendedor_id: user.id, produto_id: produtoId,
+    orcamento_diario_aoa: Math.round(orcamento * 100) / 100,
+    cpc_oferta_aoa: Math.round(cpc * 100) / 100, estado: 'ativa'
+  }).select('*').single();
+  if (error?.code === '23505') err('Este produto já tem uma campanha activa. Pause-a antes de criar outra.', 'failed_precondition');
+  if (error) throw error;
+  return { campanha: camelRow(data), simulada: true };
+}
+
+async function listarCampanhasAds(req: Request) {
+  const user = await requireSeller(req);
+  const { data: campanhas, error } = await db.from('campanhas_ads').select('*')
+    .eq('vendedor_id', user.id).order('criado_em', { ascending: false }).limit(100);
+  if (error) throw error;
+  const ids = (campanhas || []).map((campanha: any) => campanha.id);
+  let eventos: any[] = [];
+  if (ids.length) {
+    const inicio = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const { data, error: eventoErro } = await db.from('campanhas_ads_eventos')
+      .select('campanha_id,tipo,dia').in('campanha_id', ids).gte('dia', inicio);
+    if (eventoErro) throw eventoErro;
+    eventos = data || [];
+  }
+  const hoje = new Date().toISOString().slice(0, 10);
+  const relatorio = (campanhas || []).map((campanha: any) => {
+    const lista = eventos.filter((evento) => evento.campanha_id === campanha.id);
+    const impressoes = lista.filter((evento) => evento.tipo === 'impressao').length;
+    const cliques = lista.filter((evento) => evento.tipo === 'clique').length;
+    const cliquesHoje = lista.filter((evento) => evento.tipo === 'clique' && evento.dia === hoje).length;
+    const custoEstimadoAoa = Math.round(cliquesHoje * Number(campanha.cpc_oferta_aoa || 0) * 100) / 100;
+    return { ...camelRow(campanha), impressoes30Dias: impressoes, cliques30Dias: cliques,
+      taxaClique: impressoes ? Math.round((cliques / impressoes) * 10000) / 100 : 0,
+      cliquesHoje, custoEstimadoAoa, limiteDiarioAtingido: custoEstimadoAoa >= Number(campanha.orcamento_diario_aoa || 0) };
+  });
+  return { campanhas: relatorio, modo: 'sandbox' };
+}
+
+async function atualizarCampanhaAds(req: Request, input: any) {
+  const user = await requireSeller(req);
+  const campanhaId = text(input?.campanhaId, 'Campanha', 64);
+  const estado = text(input?.estado, 'Estado', 16).toLowerCase();
+  if (!UUID_VISITANTE_RE.test(campanhaId) || !['ativa', 'pausada'].includes(estado)) err('Campanha ou estado inválido.');
+  const { data: campanha, error: leituraErro } = await db.from('campanhas_ads').select('id,produto_id,vendedor_id')
+    .eq('id', campanhaId).maybeSingle();
+  if (leituraErro) throw leituraErro;
+  if (!campanha || campanha.vendedor_id !== user.id) err('Campanha não encontrada ou sem permissão.', 'permission_denied');
+  if (estado === 'ativa') {
+    const { data: produto, error: produtoErro } = await db.from('produtos').select('ativo,status_aprovacao')
+      .eq('id', campanha.produto_id).maybeSingle();
+    if (produtoErro) throw produtoErro;
+    if (!produto || produto.ativo !== true || produto.status_aprovacao !== 'aprovado') err('Só é possível activar campanha de produto publicado.', 'failed_precondition');
+  }
+  const { data, error } = await db.from('campanhas_ads').update({ estado, atualizado_em: new Date().toISOString() })
+    .eq('id', campanhaId).eq('vendedor_id', user.id).select('*').single();
+  if (error?.code === '23505') err('O produto já possui outra campanha activa.', 'failed_precondition');
+  if (error) throw error;
+  return camelRow(data);
+}
+
+async function obterAnunciosPatrocinados(input: any) {
+  const visitanteId = text(input?.visitanteId, 'Visitante', 60);
+  if (!UUID_VISITANTE_RE.test(visitanteId)) err('Identificador do visitante inválido.');
+  await consumirLimitePublico(await hashVisitante(visitanteId));
+  const quantidade = Number(input?.limite || 6);
+  const limite = Number.isInteger(quantidade) ? Math.min(Math.max(quantidade, 1), 12) : 6;
+  const { data, error } = await db.from('anuncios_patrocinados_publicos').select('*')
+    .order('cpc_oferta_aoa', { ascending: false }).limit(limite);
+  if (error) throw error;
+  return (data || []).map((item: any) => ({
+    campanhaId: item.campanha_id, produtoId: item.produto_id, nome: item.nome, categoria: item.categoria,
+    preco: item.preco, precoValor: item.preco_valor, descricao: item.descricao, imagens: item.imagens,
+    estoque: item.estoque, freteGratis: item.frete_gratis, parcelas: item.parcelas,
+    vendedorId: item.vendedor_id, vendedorNome: item.vendedor_nome, marca: item.marca
+  }));
+}
+
+async function registrarEventoAnuncio(input: any) {
+  const campanhaId = text(input?.campanhaId, 'Campanha', 64);
+  const visitanteId = text(input?.visitanteId, 'Visitante', 60);
+  const tipo = text(input?.tipo, 'Evento', 16).toLowerCase();
+  if (!UUID_VISITANTE_RE.test(campanhaId) || !UUID_VISITANTE_RE.test(visitanteId)) err('Identificador inválido.');
+  if (!['impressao', 'clique'].includes(tipo)) err('Evento de anúncio inválido.');
+  const visitanteHash = await hashVisitante(`${campanhaId}:${visitanteId}`);
+  await consumirLimitePublico(visitanteHash);
+  const { data, error } = await db.rpc('registrar_evento_campanha_ads', {
+    p_campanha_id: campanhaId, p_tipo: tipo, p_visitante_hash: visitanteHash
+  });
+  if (error) throw error;
+  return camelRow(data);
+}
+
+async function obterDashboardAfiliado(req: Request) {
+  const user = await requireUser(req);
+  if ((user as any).is_anonymous === true) err('Crie uma conta ou entre na sua conta para aderir ao programa de afiliados.', 'permission_denied');
+  let { data: afiliado, error } = await db.from('afiliados').select('*').eq('uid_afiliado', user.id).maybeSingle();
+  if (error) throw error;
+  if (!afiliado) {
+    for (let tentativa = 0; tentativa < 3 && !afiliado; tentativa += 1) {
+      const codigo = `VORA${crypto.randomUUID().replaceAll('-', '').slice(0, 8).toUpperCase()}`;
+      const criado = await db.from('afiliados').insert({ uid_afiliado: user.id, codigo, percentual: 1, ativo: true }).select('*').single();
+      if (!criado.error) afiliado = criado.data;
+      else if (criado.error.code !== '23505') throw criado.error;
+    }
+    if (!afiliado) {
+      const recuperacao = await db.from('afiliados').select('*').eq('uid_afiliado', user.id).maybeSingle();
+      if (recuperacao.error) throw recuperacao.error;
+      afiliado = recuperacao.data;
+    }
+  }
+  if (!afiliado || afiliado.ativo !== true) err('A adesão ao programa de afiliados não está disponível para esta conta.', 'failed_precondition');
+  const { data: dashboard, error: dashboardErro } = await db.rpc('obter_dashboard_afiliado', { p_afiliado_id: afiliado.id });
+  if (dashboardErro) throw dashboardErro;
+  return {
+    ...camelRow(dashboard),
+    codigo: afiliado.codigo,
+    percentual: Number(afiliado.percentual || 1),
+    aviso: 'Comissões internas. A elegibilidade começa após entrega e prazo de segurança; o pagamento é processado pela VORA.'
+  };
+}
+
 async function listarProdutosVendedor(req: Request) {
   const vendedor = await requireSeller(req);
   // A consulta usa a chave de serviço somente no servidor, mas o filtro pelo
@@ -783,12 +1058,219 @@ async function atualizarEstadoPedidoVendedor(req:Request,input:any){
   return camelRow(data);
 }
 
+async function listarEnviosVendedor(req: Request) {
+  const vendedor = await requireSeller(req);
+  const { data: envios, error } = await db.from('envios').select('*')
+    .eq('vendedor_id', vendedor.id).order('criado_em', { ascending: false }).limit(100);
+  if (error) throw error;
+  const ids = (envios || []).map((item: any) => item.id);
+  const vendaIds = [...new Set((envios || []).map((item: any) => item.venda_id))];
+  const [{ data: eventos, error: eventosErro }, { data: vendas, error: vendasErro }] = await Promise.all([
+    ids.length ? db.from('envio_eventos').select('envio_id,estado,origem,descricao,criado_em').in('envio_id', ids).order('criado_em', { ascending: false }) : Promise.resolve({ data: [], error: null }),
+    vendaIds.length ? db.from('vendas').select('id,codigo_rastreio,nome_cliente,telefone_cliente,morada_cliente,bairro,provincia,municipio').in('id', vendaIds) : Promise.resolve({ data: [], error: null })
+  ]);
+  if (eventosErro) throw eventosErro;
+  if (vendasErro) throw vendasErro;
+  const porVenda = new Map((vendas || []).map((venda: any) => [venda.id, venda]));
+  const porEnvio = new Map<string, any[]>();
+  for (const evento of eventos || []) porEnvio.set(evento.envio_id, [...(porEnvio.get(evento.envio_id) || []), evento]);
+  return (envios || []).map((envio: any) => camelRow({
+    ...envio,
+    eventos: porEnvio.get(envio.id) || [],
+    pedido: porVenda.get(envio.venda_id) || null
+  }));
+}
+
+async function gerarEtiquetaEnvio(req: Request, input: any) {
+  const vendedor = await requireSeller(req);
+  const envioId = text(input?.envioId, 'Expedição', 80);
+  const { data: envio, error } = await db.from('envios').select('*').eq('id', envioId).eq('vendedor_id', vendedor.id).maybeSingle();
+  if (error) throw error;
+  if (!envio) err('Expedição não encontrada nesta loja.', 'not_found');
+  const { data: pedido, error: pedidoErro } = await db.from('vendas')
+    .select('id,codigo_rastreio,nome_cliente,telefone_cliente,morada_cliente,bairro,provincia,municipio')
+    .eq('id', envio.venda_id).maybeSingle();
+  if (pedidoErro) throw pedidoErro;
+  if (!pedido) err('Pedido da expedição não encontrado.', 'not_found');
+  const etiqueta = {
+    modelo: 'ETIQUETA DE DEMONSTRAÇÃO',
+    provedor: 'vora_mock',
+    codigoRastreio: envio.codigo_rastreio,
+    modalidade: envio.modalidade,
+    criadoEm: new Date().toISOString(),
+    remetente: { nome: vendedor.nomeLoja || vendedor.nome || 'Vendedor VORA 313' },
+    destinatario: {
+      nome: pedido.nome_cliente,
+      telefone: pedido.telefone_cliente,
+      morada: pedido.morada_cliente,
+      municipio: pedido.municipio || pedido.bairro,
+      provincia: pedido.provincia || ''
+    },
+    pacote: { pesoCobravelKg: Number(envio.peso_cobravel_kg || 0), sandbox: true }
+  };
+  const { error: guardarErro } = await db.from('envios').update({ etiqueta, atualizado_em: new Date().toISOString() })
+    .eq('id', envioId).eq('vendedor_id', vendedor.id);
+  if (guardarErro) throw guardarErro;
+  await registarEventoSeguranca(vendedor.id, 'vendedor', 'etiqueta_envio_mock_gerada', envioId, { codigo: envio.codigo_rastreio });
+  return camelRow(etiqueta);
+}
+
+async function atualizarEnvioVendedor(req: Request, input: any) {
+  const vendedor = await requireSeller(req);
+  const envioId = text(input?.envioId, 'Expedição', 80);
+  const estado = text(input?.estado, 'Estado', 24).toLowerCase();
+  if (!['preparacao', 'enviado'].includes(estado)) err('O vendedor pode marcar preparação ou envio.');
+  const descricao = text(input?.descricao, 'Nota', 500, false);
+  const { data, error } = await db.rpc('atualizar_envio_autorizado', {
+    p_envio_id: envioId,
+    p_actor_id: vendedor.id,
+    p_estado: estado,
+    p_origem: 'vendedor',
+    p_descricao: descricao
+  });
+  if (error) {
+    if (error.code === 'P0002') err('Expedição não encontrada.', 'not_found');
+    if (error.code === '23514') err(error.message || 'Estado da expedição inválido.', 'failed_precondition');
+    if (error.code === '42501') err(error.message || 'Sem permissão para atualizar a expedição.', 'permission_denied');
+    throw error;
+  }
+  await registarEventoSeguranca(vendedor.id, 'vendedor', 'estado_envio_alterado', envioId, { estado });
+  return camelRow(data);
+}
+
+async function alterarModalidadeEnvio(req: Request, input: any) {
+  const vendedor = await requireSeller(req);
+  const envioId = text(input?.envioId, 'Expedição', 80);
+  const modalidade = text(input?.modalidade, 'Modalidade', 20).toLowerCase();
+  if (!['full', 'flex', 'padrao'].includes(modalidade)) err('Modalidade de envio inválida.');
+  const { data: envio, error: envioErro } = await db.from('envios').select('*')
+    .eq('id', envioId).eq('vendedor_id', vendedor.id).maybeSingle();
+  if (envioErro) throw envioErro;
+  if (!envio) err('Expedição não encontrada nesta loja.', 'not_found');
+  if (envio.estado !== 'pago') err('A modalidade só pode ser alterada antes da preparação.', 'failed_precondition');
+  const { data: pedido, error: pedidoErro } = await db.from('vendas').select('id,frete,bairro,provincia,municipio')
+    .eq('id', envio.venda_id).maybeSingle();
+  if (pedidoErro) throw pedidoErro;
+  if (!pedido) err('Pedido da expedição não encontrado.', 'not_found');
+  const { data: itensPedido, error: itensErro } = await db.from('venda_itens')
+    .select('quantidade,peso_kg,comprimento_cm,largura_cm,altura_cm').eq('venda_id', pedido.id).limit(30);
+  if (itensErro) throw itensErro;
+  const tarifa = await tarifaEntrega(pedido.provincia || '', pedido.municipio || '', pedido.bairro || '');
+  let cotacao;
+  try {
+    cotacao = calcularFreteComTarifa(tarifa, itensPedido || [], modalidade);
+  } catch (causa) { erroLogistica(causa); }
+  if (Math.abs(Number(cotacao.valor) - Number(pedido.frete || 0)) > 0.01) {
+    err('Esta modalidade altera o frete já cobrado. Escolha outra modalidade ou peça apoio à VORA 313.', 'failed_precondition');
+  }
+  const { data, error } = await db.rpc('alterar_modalidade_envio_autorizada', {
+    p_envio_id: envioId,
+    p_actor_id: vendedor.id,
+    p_modalidade: modalidade
+  });
+  if (error) {
+    if (error.code === 'P0002') err('Expedição ou tarifa não encontrada.', 'not_found');
+    if (error.code === '23514') err(error.message || 'Esta modalidade não está disponível.', 'failed_precondition');
+    if (error.code === '42501') err(error.message || 'Sem permissão para alterar a expedição.', 'permission_denied');
+    throw error;
+  }
+  await registarEventoSeguranca(vendedor.id, 'vendedor', 'modalidade_envio_alterada', envioId, { modalidade });
+  return camelRow(data);
+}
+
+async function simularEstadoEnvio(req: Request, input: any) {
+  const admin = await requireAdmin(req);
+  const envioId = text(input?.envioId, 'Expedição', 80);
+  const estado = text(input?.estado, 'Estado', 24).toLowerCase();
+  if (!['em_transito', 'entregue'].includes(estado)) err('Estado simulado inválido.');
+  const { data, error } = await db.rpc('atualizar_envio_autorizado', {
+    p_envio_id: envioId,
+    p_actor_id: admin.id,
+    p_estado: estado,
+    p_origem: 'transportadora_mock',
+    p_descricao: 'Evento de transporte simulado pela equipa VORA 313.'
+  });
+  if (error) throw error;
+  await registarEventoSeguranca(admin.id, 'sistema', 'evento_transportadora_mock', envioId, { estado });
+  return camelRow(data);
+}
+
+async function consultarRastreioEnvio(input: any) {
+  const codigo = text(input?.codigo, 'Código de rastreio', 64).toUpperCase();
+  if (!/^ENV-[A-F0-9]{20}$/.test(codigo)) err('Código de rastreio inválido.');
+  await consumirLimitePublico(await hashVisitante(`rastreio:${codigo}`));
+  const { data: envio, error } = await db.from('envios')
+    .select('id,codigo_rastreio,modalidade,estado,provedor,sandbox,provincia,municipio,estimativa_entrega,criado_em,atualizado_em')
+    .eq('codigo_rastreio', codigo).maybeSingle();
+  if (error) throw error;
+  if (!envio) err('Expedição não encontrada. Verifique o código.', 'not_found');
+  const { data: eventos, error: eventosErro } = await db.from('envio_eventos')
+    .select('estado,criado_em').eq('envio_id', envio.id)
+    .order('criado_em', { ascending: true }).limit(50);
+  if (eventosErro) throw eventosErro;
+  const { id: _id, ...rastreamentoPublico } = envio;
+  const nomesEstado: Record<string, string> = { pago: 'Pagamento confirmado.', preparacao: 'Expedição em preparação.', enviado: 'Expedição marcada como enviada.', em_transito: 'Expedição em trânsito.', entregue: 'Expedição entregue.', devolvido: 'Expedição devolvida.' };
+  return camelRow({ ...rastreamentoPublico, eventos: (eventos || []).map((evento: any) => ({ ...evento, descricao: nomesEstado[evento.estado] || 'Estado da expedição actualizado.' })) });
+}
+
+async function solicitarDevolucao(req: Request, input: any) {
+  const comprador = await requireUser(req);
+  const codigo = text(input?.codigoRastreio, 'Código de expedição', 64).toUpperCase();
+  if (!/^ENV-[A-F0-9]{20}$/.test(codigo)) err('Código de expedição inválido.');
+  const motivo = text(input?.motivo, 'Motivo', 40).toLowerCase();
+  if (!['produto_danificado', 'produto_diferente', 'nao_corresponde', 'outro'].includes(motivo)) err('Motivo de devolução inválido.');
+  const descricao = text(input?.descricao, 'Descrição', 800, false);
+  const { data: envio, error: envioErro } = await db.from('envios').select('id,venda_id,estado')
+    .eq('codigo_rastreio', codigo).maybeSingle();
+  if (envioErro) throw envioErro;
+  if (!envio) err('Expedição não encontrada.', 'not_found');
+  const { data: pedido, error: pedidoErro } = await db.from('vendas').select('id,uid_cliente')
+    .eq('id', envio.venda_id).maybeSingle();
+  if (pedidoErro) throw pedidoErro;
+  if (!pedido || pedido.uid_cliente !== comprador.id) err('Esta compra não pertence à sua conta.', 'permission_denied');
+  if (envio.estado !== 'entregue') err('A devolução só pode ser solicitada depois da entrega.', 'failed_precondition');
+  const estadosAtivos = ['solicitada', 'aprovada', 'em_transito', 'recebida'];
+  const { data: existente, error: existenteErro } = await db.from('devolucoes').select('*')
+    .eq('envio_id', envio.id).in('estado', estadosAtivos).maybeSingle();
+  if (existenteErro) throw existenteErro;
+  if (existente) return { ok: true, repetida: true, devolucao: camelRow(existente) };
+  const { data: devolucao, error } = await db.from('devolucoes').insert({
+    envio_id: envio.id,
+    venda_id: pedido.id,
+    uid_cliente: comprador.id,
+    estado: 'solicitada',
+    motivo,
+    descricao
+  }).select('*').single();
+  if (error?.code === '23505') {
+    const { data: repetida } = await db.from('devolucoes').select('*').eq('envio_id', envio.id).in('estado', estadosAtivos).maybeSingle();
+    if (repetida) return { ok: true, repetida: true, devolucao: camelRow(repetida) };
+  }
+  if (error) throw error;
+  const { error: eventoErro } = await db.from('devolucao_eventos').insert({
+    devolucao_id: devolucao.id,
+    estado: 'solicitada',
+    origem: 'comprador',
+    ator_id: comprador.id,
+    descricao: 'Pedido de análise recebido pela VORA 313.'
+  });
+  if (eventoErro) console.warn('Não foi possível guardar o primeiro evento de devolução.', eventoErro.code || 'erro');
+  await registarEventoSeguranca(comprador.id, 'sistema', 'devolucao_solicitada', envio.id, { motivo });
+  return { ok: true, repetida: false, devolucao: camelRow(devolucao) };
+}
+
 async function liberarSaldosVencidos(req: Request) {
   const admin = await requireAdmin(req);
   const { data, error } = await db.rpc('liberar_saldos_vencidos');
   if (error) throw error;
-  await registarEventoSeguranca(admin.id, 'pagamento', 'saldos_liberados', null, {});
-  return camelRow(data);
+  const { data: afiliadosData, error: afiliadosErro } = await db.rpc('liberar_comissoes_afiliados_vencidas');
+  if (afiliadosErro) throw afiliadosErro;
+  const resposta = camelRow(data) || {};
+  resposta.comissoesAfiliados = camelRow(afiliadosData) || {};
+  await registarEventoSeguranca(admin.id, 'pagamento', 'saldos_liberados', null, {
+    afiliadosQuantidade: Number(afiliadosData?.quantidade || 0)
+  });
+  return resposta;
 }
 
 async function abrirDisputaFinanceira(req: Request, input: any) {
@@ -911,7 +1393,18 @@ async function handle(req:Request,name:string,input:any){
     solicitarLevantamento: [5, 24 * 60 * 60],
     adicionarAvaliacao: [20, 24 * 60 * 60],
     obterDashboardVendedor: [30, 15 * 60],
-    listarProdutosVendedor: [60, 15 * 60]
+    listarProdutosVendedor: [60, 15 * 60],
+    calcularFreteCheckout: [30, 15 * 60],
+    listarEnviosVendedor: [60, 15 * 60],
+    gerarEtiquetaEnvio: [20, 60 * 60],
+    atualizarEnvioVendedor: [60, 60 * 60],
+    alterarModalidadeEnvio: [30, 60 * 60],
+    simularEstadoEnvio: [60, 60 * 60],
+    solicitarDevolucao: [5, 24 * 60 * 60],
+    criarCampanhaAds: [10, 60 * 60],
+    listarCampanhasAds: [60, 60 * 60],
+    atualizarCampanhaAds: [30, 60 * 60],
+    obterDashboardAfiliado: [30, 60 * 60]
   };
   if (limites[name]) {
     const user = await requireUser(req);
@@ -921,6 +1414,9 @@ async function handle(req:Request,name:string,input:any){
   if (name === 'atualizarProdutoVendedor' && input?.produto) input = { ...input, produto: { ...input.produto, imagens: imagensSeguras(input.produto.imagens || []) } };
   switch(name){
     case 'criarPedido': return criarPedido(req,input);
+    case 'calcularFreteCheckout': return calcularFreteCheckout(req,input);
+    case 'consultarRastreioEnvio': return consultarRastreioEnvio(input);
+    case 'solicitarDevolucao': return solicitarDevolucao(req,input);
     case 'iniciarPagamentoPedido': return iniciarPagamentoPedido(req,input);
     case 'consultarPagamentoPedido': return consultarPagamentoPedido(req,input);
     case 'listarMeusPedidos': return listarMeusPedidos(req);
@@ -928,7 +1424,18 @@ async function handle(req:Request,name:string,input:any){
     case 'confirmarPagamentoManual': return confirmarPagamentoManual(req,input);
     case 'atualizarEstadoPedido': return atualizarEstadoPedido(req,input);
     case 'atualizarEstadoPedidoVendedor': return atualizarEstadoPedidoVendedor(req,input);
+    case 'listarEnviosVendedor': return listarEnviosVendedor(req);
+    case 'gerarEtiquetaEnvio': return gerarEtiquetaEnvio(req,input);
+    case 'atualizarEnvioVendedor': return atualizarEnvioVendedor(req,input);
+    case 'alterarModalidadeEnvio': return alterarModalidadeEnvio(req,input);
+    case 'simularEstadoEnvio': return simularEstadoEnvio(req,input);
     case 'obterDashboardVendedor': return obterDashboardVendedor(req);
+    case 'criarCampanhaAds': return criarCampanhaAds(req,input);
+    case 'listarCampanhasAds': return listarCampanhasAds(req);
+    case 'atualizarCampanhaAds': return atualizarCampanhaAds(req,input);
+    case 'obterAnunciosPatrocinados': return obterAnunciosPatrocinados(input);
+    case 'registrarEventoAnuncio': return registrarEventoAnuncio(input);
+    case 'obterDashboardAfiliado': return obterDashboardAfiliado(req);
     case 'listarProdutosVendedor': return listarProdutosVendedor(req);
     case 'liberarSaldosVencidos': return liberarSaldosVencidos(req);
     case 'abrirDisputaFinanceira': return abrirDisputaFinanceira(req,input);
@@ -944,8 +1451,8 @@ async function handle(req:Request,name:string,input:any){
     case 'solicitarVendedor': {const u=await requireUser(req);const d={nome:text(input?.nome,'Nome',120),nomeLoja:text(input?.nomeLoja,'Nome da loja',120),telefone:text(input?.telefone,'Telefone',15),email:text(u.email,'Email',160),morada:text(input?.morada,'Morada',300,false),categoria:text(input?.categoria,'Categoria',80),descricao:text(input?.descricao,'Descrição',1000,false),status:'pendente',ativo:false,plano:'basico',uid:u.id};const {data:old}=await db.from('vendedores').select('status').eq('id',u.id).maybeSingle();if(old?.status==='aprovado'||old?.status==='pendente')return {ok:true,status:old.status};if(old?.status==='suspenso')err('A sua loja está suspensa. Contacte a VORA 313.','failed_precondition');const {error}=await db.from('vendedores').upsert({id:u.id,...d},{onConflict:'id'});if(error)throw error;return {ok:true,status:'pendente'};}
     case 'atualizarPerfilVendedor': {const u=await requireSeller(req);const perfilPublico=perfilPublicoSeguro(input?.perfilPublico);if(perfilPublico.editorialProdutoId){const {data:produto}=await db.from('produtos').select('id,vendedor_id,status_aprovacao,ativo').eq('id',perfilPublico.editorialProdutoId).maybeSingle();if(!produto||produto.vendedor_id!==u.id||produto.status_aprovacao!=='aprovado'||produto.ativo===false)err('O produto editorial deve ser um produto publicado da sua própria loja.','permission_denied');}const d={nome:text(input?.nome,'Nome',120),nomeLoja:text(input?.nomeLoja,'Nome da loja',120),telefone:text(input?.telefone,'Telefone',15),morada:text(input?.morada,'Morada',300,false),categoria:text(input?.categoria,'Categoria',80),descricao:text(input?.descricao,'Descrição',1000,false),perfilPublico,atualizado_em:new Date().toISOString()};const {error}=await db.from('vendedores').update(dbRow(d)).eq('id',u.id);if(error)throw error;await registarEventoSeguranca(u.id,'vendedor','perfil_publico_atualizado',u.id,{perfilPublico:true,estiloVitrine:perfilPublico.estiloVitrine});return {ok:true};}
     case 'atualizarDadosRecebimento': {const u=await requireSeller(req);const metodo=text(input?.metodo,'Método de recebimento',40),titular=text(input?.titular,'Titular',160),referencia=text(input?.referencia,'Conta/IBAN/telefone',160);if(!['transferencia_bancaria','multicaixa_express','outro'].includes(metodo))err('Método de recebimento inválido.');const {error}=await db.from('vendedores').update({dados_recebimento:{metodo,titular,referencia,atualizadoEm:new Date().toISOString()},atualizado_em:new Date().toISOString()}).eq('id',u.id);if(error)throw error;await registarEventoSeguranca(u.id,'vendedor','dados_recebimento_atualizados',u.id,{metodo});return {ok:true};}
-    case 'criarProdutoVendedor': {const u=await requireSeller(req);const {data:v}=await db.from('vendedores').select('*').eq('id',u.id).maybeSingle();const estoque=Number(input?.estoque);if(!Number.isInteger(estoque)||estoque<0||estoque>100000)err('Estoque inválido.');const id=crypto.randomUUID();const preco=text(input?.preco,'Preço',60);const p={id,ordem:999999,nome:text(input?.nome,'Nome',160),categoria:text(input?.categoria,'Categoria',80),preco,preco_valor:money(priceCents(preco)),preco_antigo:text(input?.precoAntigo,'Preço antigo',60,false),desconto:text(input?.desconto,'Desconto',30,false),parcelas:text(input?.parcelas,'Parcelas',80,false),frete_gratis:input?.freteGratis===true,descricao:text(input?.descricao,'Descrição',3000),imagens:Array.isArray(input?.imagens)?input.imagens.slice(0,8):[],marca:text(input?.marca,'Marca',120,false),sku:text(input?.sku,'SKU',80,false),tag:text(input?.tag||input?.categoria,'Tag',80,false),estoque,variacoes:variacoesSeguras(input?.variacoes),vendedor_id:u.id,vendedor_nome:v?.nome_loja||v?.nome,status_aprovacao:'aguardando_aprovacao',ativo:false,vendedor_ativo:true,monetizacao:{destaque:false}};const {error}=await db.from('produtos').insert(p);if(error)throw error;await db.from('vendedores').update({total_produtos:Number(v?.total_produtos||0)+1}).eq('id',u.id);return {ok:true,produtoId:id,status:p.status_aprovacao};}
-    case 'atualizarProdutoVendedor': {const u=await requireSeller(req);const id=text(input?.produtoId,'Produto',128);const {data:p}=await db.from('produtos').select('*').eq('id',id).maybeSingle();if(!p||p.vendedor_id!==u.id)err('Produto não pertence à sua loja.','permission_denied');const x=input?.produto||{};const estoque=Number(x.estoque);if(!Number.isInteger(estoque)||estoque<0||estoque>100000)err('Estoque inválido.');const preco=text(x.preco,'Preço',60);const patch={nome:text(x.nome,'Nome',160),categoria:text(x.categoria,'Categoria',80),preco,preco_valor:money(priceCents(preco)),preco_antigo:text(x.precoAntigo,'Preço antigo',60,false),desconto:text(x.desconto,'Desconto',30,false),parcelas:text(x.parcelas,'Parcelas',80,false),frete_gratis:x.freteGratis===true,descricao:text(x.descricao,'Descrição',3000),imagens:Array.isArray(x.imagens)?x.imagens.slice(0,8):[],marca:text(x.marca,'Marca',120,false),sku:text(x.sku,'SKU',80,false),tag:text(x.tag,'Tag',80,false),estoque,variacoes:variacoesSeguras(x.variacoes),status_aprovacao:'aguardando_aprovacao',ativo:false,vendedor_ativo:true,motivo_recusa:null,revisado_em:null,revisado_por:null,revisado_por_email:null,revisao_notas:null,revisao_checklist:null,atualizado_em:new Date().toISOString()};const {error}=await db.from('produtos').update(patch).eq('id',id);if(error)throw error;return {ok:true,status:'aguardando_aprovacao'};}
+    case 'criarProdutoVendedor': {const u=await requireSeller(req);const {data:v}=await db.from('vendedores').select('*').eq('id',u.id).maybeSingle();const estoque=Number(input?.estoque);if(!Number.isInteger(estoque)||estoque<0||estoque>100000)err('Estoque inválido.');const pesoKg=medidaOpcional(input?.pesoKg,'Peso',10000)||0.5;const comprimentoCm=medidaOpcional(input?.comprimentoCm,'Comprimento',5000);const larguraCm=medidaOpcional(input?.larguraCm,'Largura',5000);const alturaCm=medidaOpcional(input?.alturaCm,'Altura',5000);if([comprimentoCm,larguraCm,alturaCm].some(Boolean)&&![comprimentoCm,larguraCm,alturaCm].every(Boolean))err('Preencha comprimento, largura e altura do pacote em conjunto.');const id=crypto.randomUUID();const preco=text(input?.preco,'Preço',60);const p={id,ordem:999999,nome:text(input?.nome,'Nome',160),categoria:text(input?.categoria,'Categoria',80),preco,preco_valor:money(priceCents(preco)),preco_antigo:text(input?.precoAntigo,'Preço antigo',60,false),desconto:text(input?.desconto,'Desconto',30,false),parcelas:text(input?.parcelas,'Parcelas',80,false),frete_gratis:input?.freteGratis===true,descricao:text(input?.descricao,'Descrição',3000),imagens:Array.isArray(input?.imagens)?input.imagens.slice(0,8):[],marca:text(input?.marca,'Marca',120,false),sku:text(input?.sku,'SKU',80,false),gtin:normalizarGtin(input?.gtin),tag:text(input?.tag||input?.categoria,'Tag',80,false),estoque,peso_kg:pesoKg,comprimento_cm:comprimentoCm,largura_cm:larguraCm,altura_cm:alturaCm,variacoes:variacoesSeguras(input?.variacoes),vendedor_id:u.id,vendedor_nome:v?.nome_loja||v?.nome,status_aprovacao:'aguardando_aprovacao',ativo:false,vendedor_ativo:true,monetizacao:{destaque:false}};const {error}=await db.from('produtos').insert(p);if(error)throw error;await db.from('vendedores').update({total_produtos:Number(v?.total_produtos||0)+1}).eq('id',u.id);return {ok:true,produtoId:id,status:p.status_aprovacao};}
+    case 'atualizarProdutoVendedor': {const u=await requireSeller(req);const id=text(input?.produtoId,'Produto',128);const {data:p}=await db.from('produtos').select('*').eq('id',id).maybeSingle();if(!p||p.vendedor_id!==u.id)err('Produto não pertence à sua loja.','permission_denied');const x=input?.produto||{};const estoque=Number(x.estoque);if(!Number.isInteger(estoque)||estoque<0||estoque>100000)err('Estoque inválido.');const pesoKg=medidaOpcional(x.pesoKg,'Peso',10000)||0.5;const comprimentoCm=medidaOpcional(x.comprimentoCm,'Comprimento',5000);const larguraCm=medidaOpcional(x.larguraCm,'Largura',5000);const alturaCm=medidaOpcional(x.alturaCm,'Altura',5000);if([comprimentoCm,larguraCm,alturaCm].some(Boolean)&&![comprimentoCm,larguraCm,alturaCm].every(Boolean))err('Preencha comprimento, largura e altura do pacote em conjunto.');const preco=text(x.preco,'Preço',60);const patch={nome:text(x.nome,'Nome',160),categoria:text(x.categoria,'Categoria',80),preco,preco_valor:money(priceCents(preco)),preco_antigo:text(x.precoAntigo,'Preço antigo',60,false),desconto:text(x.desconto,'Desconto',30,false),parcelas:text(x.parcelas,'Parcelas',80,false),frete_gratis:x.freteGratis===true,descricao:text(x.descricao,'Descrição',3000),imagens:Array.isArray(x.imagens)?x.imagens.slice(0,8):[],marca:text(x.marca,'Marca',120,false),sku:text(x.sku,'SKU',80,false),gtin:normalizarGtin(x.gtin),tag:text(x.tag,'Tag',80,false),estoque,peso_kg:pesoKg,comprimento_cm:comprimentoCm,largura_cm:larguraCm,altura_cm:alturaCm,variacoes:variacoesSeguras(x.variacoes),status_aprovacao:'aguardando_aprovacao',ativo:false,vendedor_ativo:true,motivo_recusa:null,revisado_em:null,revisado_por:null,revisado_por_email:null,revisao_notas:null,revisao_checklist:null,atualizado_em:new Date().toISOString()};const {error}=await db.from('produtos').update(patch).eq('id',id);if(error)throw error;return {ok:true,status:'aguardando_aprovacao'};}
     case 'solicitarDestaque': {const u=await requireSeller(req);const id=text(input?.produtoId,'Produto',128),dias=Number(input?.dias),precos:any={7:5000,15:9000,30:15000};if(!precos[dias])err('Período de destaque inválido.');const {data:p}=await db.from('produtos').select('*').eq('id',id).maybeSingle();if(!p||p.vendedor_id!==u.id||p.status_aprovacao!=='aprovado'||p.ativo!==true)err('Produto não está aprovado e publicado.','permission_denied');const {data:exist}=await db.from('destaques_solicitados').select('*').eq('uid_vendedor',u.id).eq('produto_id',id);if((exist||[]).some((d:any)=>['aguardando_pagamento','pendente'].includes(d.status)||(d.status==='ativo'&&d.fim&&new Date(d.fim)>new Date())))err('Já existe uma solicitação ativa ou pendente.','already_exists');const {data:row,error}=await db.from('destaques_solicitados').insert({uid_vendedor:u.id,produto_id:id,nome_produto:p.nome,dias,valor:precos[dias],status:'aguardando_pagamento'}).select('id,valor').single();if(error)throw error;return {ok:true,requestId:row.id,valor:row.valor};}
     case 'solicitarLevantamento': {const u=await requireSeller(req);const informado=input?.valor;const valor=informado===undefined||informado===null||informado===''?null:Number(informado);if(valor!==null&&(!Number.isFinite(valor)||valor<=0))err('Valor de levantamento inválido.','failed_precondition');const {data,error}=await db.rpc('solicitar_levantamento_atomico',{p_vendedor:u.id,p_valor:valor});if(error)throw error;await registarEventoSeguranca(u.id,'vendedor','levantamento_solicitado',u.id,{});return camelRow(data);}
     case 'gerirVendedor': {const admin=await requireAdmin(req);const uid=text(input?.uid,'Vendedor',128),acao=text(input?.acao,'Ação',30),motivoRecusa=text(input?.motivoRecusa,'Motivo da recusa',600,false);if(!['aprovar','reativar','recusar','suspender'].includes(acao))err('Ação inválida.');const status=acao==='aprovar'||acao==='reativar'?'aprovado':acao==='recusar'?'recusado':'suspenso';const ativo=status==='aprovado';const userDb=dbDoUtilizador(req);const {error}=await userDb.from('vendedores').update({status,ativo,motivo_recusa:acao==='recusar'?motivoRecusa:null,atualizado_em:new Date().toISOString()}).eq('id',uid);if(error)throw error;const {error:produtosError}=await userDb.from('produtos').update({vendedor_ativo:ativo}).eq('vendedor_id',uid);if(produtosError)throw produtosError;await registarEventoSeguranca(admin.id,'vendedor','estado_vendedor_alterado',uid,{acao,status});return {ok:true,status};}
@@ -1005,6 +1512,10 @@ Deno.serve(async (req)=>{
   if(req.method !== 'POST') return new Response(JSON.stringify({ error: { code: 'method_not_allowed', message: 'Use POST.' } }), { status: 405, headers: { ...headers, 'Content-Type': 'application/json' } });
   if (!req.headers.get('content-type')?.toLowerCase().includes('application/json')) return new Response(JSON.stringify({ error: { code: 'unsupported_media_type', message: 'Envie JSON.' } }), { status: 415, headers: { ...headers, 'Content-Type': 'application/json' } });
   try {
+    if (new URL(req.url).pathname.endsWith('/webhooks/payment-sandbox')) {
+      const result = await processarWebhookPagamentoSandbox(req);
+      return new Response(JSON.stringify({ data: result }), { status: 200, headers: { ...headers, 'Content-Type': 'application/json' } });
+    }
     const body = await lerCorpo(req);
     const result = await handle(req, String(body?.name || ''), body?.data || {});
     return new Response(JSON.stringify({ data: camelRow(result) }), { status: 200, headers: { ...headers, 'Content-Type': 'application/json' } });

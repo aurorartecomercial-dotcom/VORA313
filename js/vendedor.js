@@ -2,6 +2,7 @@ import { auth, db, storage, functions, supabase } from './config.js';
 import { collection, doc, getDoc, getDocs, query, where, limit, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword, httpsCallable, ref, uploadToSignedUrl, getDownloadURL, validarPalavraPasseSegura } from './supabase-compat.js';
 import { escapeHTML, extrairValorNumerico, imagemProdutoSegura, urlSegura } from './utils.js';
 import { preencherCategoriaVendedor, preencherSubcategoria, preencherCategoriaProduto, nomeSubcategoria } from './categorias-vora.js';
+import { gerarCsvPedidosVendedor, pedidoComPagamentoConfirmado, valorPedidoVendedor } from './relatorio-vendedor.mjs';
 
 const $ = (id) => document.getElementById(id);
 const call = (name) => httpsCallable(functions, name);
@@ -9,12 +10,15 @@ const RASCUNHO_CHAVE = 'vora313:candidatura-vendedor';
 let vendedor = null;
 let produtos = [];
 let pedidos = [];
+let envios = [];
 let movimentos = [];
 let levantamentos = [];
 let destaques = [];
+let campanhasAds = [];
 let videos = [];
 let videoPreviewUrl = '';
 let dashboardOperacional = { estado: 'loading', dados: null, erro: '' };
+let reputacaoVendedor = null;
 const secoesCarregadas = { videos: false, financas: false, promocoes: false };
 let viewAtual = 'resumo';
 let modoRecuperacao = /(?:^|[?&#])type=recovery(?:&|#|$)/.test(location.href) || new URLSearchParams(location.search).has('code');
@@ -74,7 +78,7 @@ function estadoProduto(produto) {
 }
 
 function nomeEstado(estado) {
-  return ({ aprovado: 'Publicado', desativado: 'Desativado', aguardando_aprovacao: 'Em aprovação', recusado: 'Recusado', pendente: 'Pendente', suspenso: 'Suspenso', pago: 'Pago', em_preparacao: 'Em preparação', enviado: 'Enviado', entregue: 'Entregue', cancelado: 'Cancelado', aguardando_pagamento: 'Aguardando pagamento', ativo: 'Ativo', retido: 'Retido', disponivel: 'Disponível', reembolsado: 'Reembolsado', em_disputa: 'Em disputa', reembolso_solicitado: 'Reembolso solicitado', devolucao_em_transito: 'Devolução em trânsito', encerrado: 'Encerrado', concluido: 'Concluído' })[estado] || estado || 'Sem estado';
+  return ({ aprovado: 'Publicado', desativado: 'Desativado', aguardando_aprovacao: 'Em aprovação', recusado: 'Recusado', pendente: 'Pendente', suspenso: 'Suspenso', pago: 'Pago', preparacao: 'Em preparação', em_preparacao: 'Em preparação', enviado: 'Enviado', em_transito: 'Em trânsito', entregue: 'Entregue', devolvido: 'Devolvido', cancelado: 'Cancelado', aguardando_pagamento: 'Aguardando pagamento', ativo: 'Ativo', retido: 'Retido', disponivel: 'Disponível', reembolsado: 'Reembolsado', em_disputa: 'Em disputa', reembolso_solicitado: 'Reembolso solicitado', devolucao_em_transito: 'Devolução em trânsito', encerrado: 'Encerrado', concluido: 'Concluído' })[estado] || estado || 'Sem estado';
 }
 
 function classeEstado(estado) {
@@ -326,17 +330,28 @@ async function carregarDadosLoja() {
   const resultados = await Promise.allSettled([
     carregarProdutosDoVendedor(vendedorId),
     lerColecao('vendasVendedor', [where('uidVendedor', '==', vendedorId)]),
-    call('obterDashboardVendedor')()
+    call('obterDashboardVendedor')(),
+    call('listarEnviosVendedor')(),
+    (async () => {
+      const { data, error } = await supabase.from('vendedor_reputacao').select('*').eq('vendedor_id', vendedorId).maybeSingle();
+      if (error) throw error;
+      return data;
+    })()
   ]);
-  const nomes = ['produtos', 'pedidos', 'dashboard'];
+  const nomes = ['produtos', 'pedidos', 'dashboard', 'envios', 'reputacao'];
   const falhas = [];
   resultados.forEach((resultado, indice) => {
     if (resultado.status === 'fulfilled') {
       if (nomes[indice] === 'produtos') produtos = resultado.value;
       if (nomes[indice] === 'pedidos') pedidos = resultado.value;
       if (nomes[indice] === 'dashboard') dashboardOperacional = { estado: 'ready', dados: resultado.value?.data || resultado.value || null, erro: '' };
+      if (nomes[indice] === 'envios') envios = resultado.value?.data || resultado.value || [];
+      if (nomes[indice] === 'reputacao') reputacaoVendedor = resultado.value || null;
     } else if (nomes[indice] === 'dashboard') {
       dashboardOperacional = { estado: 'error', dados: null, erro: erroTexto(resultado.reason) };
+    } else if (nomes[indice] === 'reputacao') {
+      reputacaoVendedor = null;
+      console.warn('Indicadores de reputação indisponíveis:', erroTexto(resultado.reason));
     } else falhas.push(nomes[indice]);
   });
   if (falhas.length) mensagem(`Alguns dados não puderam ser atualizados agora: ${falhas.join(', ')}. Atualize a página dentro de instantes.`, false);
@@ -361,7 +376,17 @@ async function carregarSecaoVendedor(nome) {
     secoesCarregadas.financas = true;
   }
   if (nome === 'promocoes' && !secoesCarregadas.promocoes) {
-    destaques = await lerColecao('destaquesSolicitados', [where('uidVendedor', '==', vendedorId)]);
+    const [resultadoDestaques, resultadoAds] = await Promise.allSettled([
+      lerColecao('destaquesSolicitados', [where('uidVendedor', '==', vendedorId)]),
+      call('listarCampanhasAds')()
+    ]);
+    if (resultadoDestaques.status === 'fulfilled') destaques = resultadoDestaques.value;
+    else throw resultadoDestaques.reason;
+    if (resultadoAds.status === 'fulfilled') campanhasAds = resultadoAds.value?.data?.campanhas || resultadoAds.value?.campanhas || [];
+    else {
+      campanhasAds = [];
+      console.warn('Campanhas CPC indisponíveis:', erroTexto(resultadoAds.reason));
+    }
     secoesCarregadas.promocoes = true;
   }
 }
@@ -381,7 +406,7 @@ async function carregarCentral() {
   alterarVisibilidade('vendAuth', false);
   alterarVisibilidade('vendRecuperacao', false);
   alterarVisibilidade('vendDashboard', true);
-  produtos = []; pedidos = []; movimentos = []; levantamentos = []; destaques = []; videos = []; dashboardOperacional = { estado: 'loading', dados: null, erro: '' };
+  produtos = []; pedidos = []; envios = []; movimentos = []; levantamentos = []; destaques = []; videos = []; dashboardOperacional = { estado: 'loading', dados: null, erro: '' };
   await carregarDadosLoja();
   renderizarCentral();
   abrirView(viewAtual, true);
@@ -416,6 +441,7 @@ function renderizarCentral() {
   renderizarProdutos();
   renderizarVideos();
   renderizarPedidos();
+  renderizarEnvios();
   renderizarFinancas();
   renderizarPromocoes();
   renderizarEstatisticas();
@@ -514,7 +540,20 @@ function preencherProdutosEditorial(idSelecionado = '') {
 }
 
 function valorPedido(pedido) {
-  return Number(pedido.valorVenda ?? pedido.valor_venda ?? pedido.valorVendedor ?? pedido.valor_vendedor ?? 0);
+  return valorPedidoVendedor(pedido);
+}
+
+function exportarRelatorioEstatisticas() {
+  const relatorio = gerarCsvPedidosVendedor(pedidos);
+  const url = URL.createObjectURL(new Blob([relatorio.conteudo], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = relatorio.nomeFicheiro;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  mensagem(relatorio.quantidade ? `Relatório exportado com ${relatorio.quantidade} pedido(s) pago(s).` : 'Relatório exportado. Ainda não há pedidos pagos.', true);
 }
 
 function renderizarResumo() {
@@ -529,6 +568,7 @@ function renderizarResumo() {
     grade.innerHTML = `<article><span>Vendas</span><strong>${escapeHTML(Number(kpis.vendas || 0).toLocaleString('pt-AO'))}</strong><small>Pedidos com pagamento confirmado</small></article><article><span>Receita</span><strong>${escapeHTML(moeda(kpis.receita))}</strong><small>Valor líquido do vendedor</small></article><article><span>Pedidos pendentes</span><strong>${escapeHTML(Number(kpis.pedidosPendentes || 0).toLocaleString('pt-AO'))}</strong><small>Pago, preparação ou envio</small></article><article><span>Produtos ativos</span><strong>${escapeHTML(Number(kpis.produtosAtivos || 0).toLocaleString('pt-AO'))}</strong><small>Publicados na loja</small></article><article><span>Produtos ocultos</span><strong>${escapeHTML(Number(kpis.produtosOcultos || 0).toLocaleString('pt-AO'))}</strong><small>Aprovados, mas fora da vitrine</small></article><article><span>Sem estoque</span><strong>${escapeHTML(Number(kpis.produtosSemEstoque || 0).toLocaleString('pt-AO'))}</strong><small>Produtos ativos com estoque 0</small></article><article><span>Avaliações</span><strong>${kpis.avaliacoesTotal ? `${Number(kpis.avaliacaoMedia || 0).toLocaleString('pt-AO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ★` : '—'}</strong><small>${kpis.avaliacoesTotal ? `${Number(kpis.avaliacoesTotal).toLocaleString('pt-AO')} avaliações verificadas` : 'Ainda sem avaliações verificadas'}</small></article><article><span>Visualizações</span><strong>${escapeHTML(Number(kpis.visualizacoesProdutos || 0).toLocaleString('pt-AO'))}</strong><small>Tracking real de produtos</small></article>`;
   }
   renderizarPainelOperacional();
+  renderizarReputacaoVendedor();
   const fonte = $('dashboardFonteDados');
   if (fonte) {
     fonte.className = `seller-dashboard-source ${dashboardOperacional.estado === 'error' ? 'is-error' : dashboardOperacional.estado === 'loading' ? 'is-loading' : ''}`;
@@ -569,6 +609,33 @@ function renderizarPainelOperacional() {
   avaliacoesBox.innerHTML = avaliacoes.length ? avaliacoes.map((item) => `<article class="seller-review-mini"><strong>${'★'.repeat(Number(item.nota || 0))}${'☆'.repeat(Math.max(0, 5 - Number(item.nota || 0)))}</strong><p>${escapeHTML(item.comentario || 'Cliente deixou apenas a nota.')}</p><small>${escapeHTML(dataHora(item.data))}</small></article>`).join('') : vazio('Ainda não existem avaliações verificadas da loja.');
 }
 
+function renderizarReputacaoVendedor() {
+  const box = $('dashboardReputacao');
+  if (!box) return;
+  const r = reputacaoVendedor;
+  if (!r) {
+    box.innerHTML = vazio('Os indicadores de reputação estarão disponíveis após a aplicação da migration de reputação.');
+    return;
+  }
+  const vendas = Number(r.total_vendas || 0);
+  const avaliacoes = Number(r.total_avaliacoes || 0);
+  const expedicoes = Number(r.envios_avaliados || 0);
+  const pontuacao = Number(r.pontuacao);
+  const selo = r.selo ? `<span class="seller-reputation-seal">${escapeHTML(r.selo)}</span>` : '';
+  const avaliacao = avaliacoes ? `${Number(r.media_avaliacoes || 0).toLocaleString('pt-AO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ★ · ${avaliacoes} avaliação(ões)` : 'Sem avaliações verificadas';
+  const indicadores = `<div class="seller-reputation-metrics"><span>Vendas <b>${vendas}</b></span><span>Reclamações <b>${escapeHTML(percentagemReputacao(r.taxa_reclamacao))}</b></span><span>Cancelamentos <b>${escapeHTML(percentagemReputacao(r.taxa_cancelamento))}</b></span><span>Atraso na expedição <b>${escapeHTML(percentagemReputacao(r.taxa_atraso_manuseio))}</b></span><span>Expedições avaliadas <b>${expedicoes}</b></span></div>`;
+  if (r.em_avaliacao === true || !Number.isFinite(pontuacao)) {
+    box.innerHTML = `<div class="seller-reputation-head"><strong>Em avaliação</strong><span>${escapeHTML(avaliacao)}</span></div>${indicadores}<p class="seller-reputation-tip">Para publicar uma faixa de desempenho são necessárias 5 vendas, 3 avaliações verificadas e 3 expedições medidas. ${escapeHTML(r.sugestao || '')}</p><small>Tempo médio de resposta: ainda não medido. Os contactos da loja ainda acontecem pelo WhatsApp.</small>`;
+    return;
+  }
+  box.innerHTML = `<div class="seller-reputation-head seller-reputation-${escapeHTML(r.cor || 'cinza')}"><strong>${pontuacao.toFixed(0)}/100 ${selo}</strong><span>${escapeHTML(avaliacao)}</span></div>${indicadores}<p class="seller-reputation-tip">${escapeHTML(r.sugestao || 'Mantenha os bons indicadores.')}</p><small>Tempo médio de resposta: ainda não medido. Os contactos da loja ainda acontecem pelo WhatsApp.</small>`;
+}
+
+function percentagemReputacao(valor) {
+  const taxa = Number(valor || 0);
+  return Number.isFinite(taxa) ? `${Math.round(taxa * 100)}%` : '—';
+}
+
 function vazio(texto) { return `<div class="seller-empty">${escapeHTML(texto)}</div>`; }
 
 function proximoEstadoVendedor(status) {
@@ -581,7 +648,9 @@ function textoAcaoEstadoVendedor(status) {
 
 function linhaPedido(pedido) {
   const status = String(pedido.status || 'aguardando_pagamento');
-  const proximo = proximoEstadoVendedor(status);
+  const codigo = pedido.codigoRastreio || pedido.codigo_rastreio || '';
+  const temExpedicao = envios.some((envio) => String(envio.pedido?.codigoRastreio || '') === String(codigo));
+  const proximo = temExpedicao ? '' : proximoEstadoVendedor(status);
   const acao = proximo
     ? `<button class="seller-btn seller-btn-quiet seller-pedido-acao" type="button" data-avancar-pedido="${escapeHTML(pedido.codigoRastreio || pedido.codigo_rastreio || '')}" data-avancar-status="${proximo}">${textoAcaoEstadoVendedor(status)}</button>`
     : '';
@@ -829,6 +898,72 @@ function renderizarPedidos() {
   $('vendPedidos').innerHTML = lista.length ? lista.map(linhaPedido).join('') : vazio('Não há pedidos para os filtros selecionados.');
 }
 
+function nomeModalidadeEnvio(modalidade) {
+  return ({ full: 'Full · simulação', flex: 'Flex · simulação', padrao: 'Envio Padrão' })[String(modalidade || 'padrao')] || 'Envio Padrão';
+}
+
+function renderizarEnvios() {
+  const lista = $('vendEnvios');
+  if (!lista) return;
+  if (!envios.length) {
+    lista.innerHTML = vazio('Ainda não há expedições. Uma expedição é criada automaticamente após a confirmação do pagamento.');
+    return;
+  }
+  lista.innerHTML = [...envios].map((envio) => {
+    const pedido = envio.pedido || {};
+    const estado = String(envio.estado || 'pago');
+    const proximo = estado === 'pago' ? 'preparacao' : estado === 'preparacao' ? 'enviado' : '';
+    const eventos = Array.isArray(envio.eventos) ? envio.eventos.slice(0, 3) : [];
+    const resumoEventos = eventos.map((evento) => `${nomeEstado(evento.estado)} · ${dataHora(evento.criadoEm)}`).join(' | ');
+    const modalidesPossiveis = estado === 'pago' ? `<div class="seller-shipment-modes"><span>Modalidade:</span>${envio.modalidade !== 'padrao' ? `<button class="seller-btn seller-btn-text" type="button" data-mudar-modalidade-envio="${escapeHTML(envio.id)}" data-envio-modalidade="padrao">Usar Padrão</button>` : ''}${String(envio.provincia || envio.pedido?.provincia || '') === 'Luanda' && envio.modalidade !== 'flex' ? `<button class="seller-btn seller-btn-text" type="button" data-mudar-modalidade-envio="${escapeHTML(envio.id)}" data-envio-modalidade="flex">Usar Flex</button>` : ''}</div>` : '';
+    const acoes = [
+      modalidesPossiveis,
+      proximo ? `<button class="seller-btn seller-btn-quiet" type="button" data-atualizar-envio="${escapeHTML(envio.id)}" data-envio-estado="${proximo}">${proximo === 'preparacao' ? '📦 Preparar' : '🚚 Marcar enviado'}</button>` : '',
+      `<button class="seller-btn seller-btn-text" type="button" data-etiqueta-envio="${escapeHTML(envio.id)}">Imprimir etiqueta de demonstração</button>`
+    ].filter(Boolean).join('');
+    return `<article class="seller-shipment-card"><div class="seller-shipment-main"><div><strong>${escapeHTML(envio.codigoRastreio || 'Expedição')}</strong><small>${escapeHTML(pedido.nomeCliente || 'Comprador')} · ${escapeHTML([pedido.municipio || pedido.bairro, pedido.provincia].filter(Boolean).join(', ') || 'Destino registado no pedido')}</small><small>${escapeHTML(nomeModalidadeEnvio(envio.modalidade))} · ${escapeHTML(Number(envio.pesoCobravelKg || 0).toLocaleString('pt-AO', { maximumFractionDigits: 3 }))} kg · ${escapeHTML(dataHora(envio.criadoEm))}</small>${resumoEventos ? `<small>${escapeHTML(resumoEventos)}</small>` : ''}</div><div class="seller-shipment-meta"><span class="seller-chip ${estado === 'entregue' ? 'approved' : estado === 'devolvido' ? 'refused' : 'pending'}">${escapeHTML(nomeEstado(estado))}</span><b>${escapeHTML(moeda(envio.valorFreteAoa || 0))}</b>${acoes}</div></div><a class="seller-shipment-track" href="rastreio.html?codigo=${encodeURIComponent(envio.codigoRastreio || '')}" target="_blank" rel="noopener noreferrer">Abrir rastreio público ↗</a></article>`;
+  }).join('');
+}
+
+async function atualizarExpedicao(envioId, estado) {
+  const acao = estado === 'preparacao' ? 'Colocar esta expedição em preparação?' : 'Marcar esta expedição como enviada?';
+  if (!window.confirm(acao)) return;
+  try {
+    await call('atualizarEnvioVendedor')({ envioId, estado });
+    mensagem(`Expedição atualizada: ${nomeEstado(estado)}.`);
+    await carregarDadosLoja();
+    renderizarCentral();
+    abrirView('pedidos', true);
+  } catch (erro) { mensagem(erroTexto(erro), false); }
+}
+
+async function mudarModalidadeEnvio(envioId, modalidade) {
+  if (!window.confirm(`Alterar esta expedição para ${nomeModalidadeEnvio(modalidade)}? O pedido já pago só permite a mudança se o frete total permanecer igual.`)) return;
+  try {
+    await call('alterarModalidadeEnvio')({ envioId, modalidade });
+    mensagem(`Modalidade actualizada: ${nomeModalidadeEnvio(modalidade)}.`);
+    await carregarDadosLoja();
+    renderizarCentral();
+    abrirView('pedidos', true);
+  } catch (erro) { mensagem(erroTexto(erro), false); }
+}
+
+async function imprimirEtiquetaEnvio(envioId) {
+  const janela = window.open('', '_blank');
+  if (!janela) return mensagem('Permita a abertura de uma janela para imprimir a etiqueta.', false);
+  try {
+    const resposta = await call('gerarEtiquetaEnvio')({ envioId });
+    const etiqueta = resposta?.data || resposta || {};
+    const destino = etiqueta.destinatario || {};
+    janela.document.open();
+    janela.document.write(`<!doctype html><html lang="pt-AO"><meta charset="utf-8"><title>Etiqueta ${escapeHTML(etiqueta.codigoRastreio || '')}</title><style>body{font:16px Arial,sans-serif;color:#143e34;margin:24px}.label{max-width:620px;margin:auto;border:2px solid #143e34;padding:24px}.muted{color:#67736f}.code{font-size:24px;font-weight:800;letter-spacing:2px}.notice{padding:10px;background:#fff4d3}</style><main class="label"><p class="notice">${escapeHTML(etiqueta.modelo || 'ETIQUETA DE DEMONSTRAÇÃO')} · Não é uma etiqueta de transportadora real</p><h1>VORA 313</h1><p class="code">${escapeHTML(etiqueta.codigoRastreio || '')}</p><p><b>Modalidade:</b> ${escapeHTML(nomeModalidadeEnvio(etiqueta.modalidade))}</p><hr><p><b>Destinatário:</b> ${escapeHTML(destino.nome || '')}</p><p><b>Telefone:</b> ${escapeHTML(destino.telefone || '')}</p><p><b>Endereço:</b> ${escapeHTML([destino.morada, destino.municipio, destino.provincia].filter(Boolean).join(' · '))}</p><p class="muted">Gerada em ${escapeHTML(dataHora(etiqueta.criadoEm))}</p></main><script>window.onload=()=>window.print()<\/script></html>`);
+    janela.document.close();
+  } catch (erro) {
+    janela.close();
+    mensagem(erroTexto(erro), false);
+  }
+}
+
 function nomeMovimentoFinanceiro(tipo) {
   return ({
     venda_pendente: 'Venda confirmada', entrega_confirmada: 'Entrega confirmada', venda_liberada: 'Saldo liberado',
@@ -889,23 +1024,41 @@ function renderizarPromocoes() {
   const seletor = $('vendProdutoDestaque');
   seletor.innerHTML = publicados.length ? '<option value="">Selecionar produto</option>' + publicados.map((produto) => `<option value="${escapeHTML(produto.id)}">${escapeHTML(produto.nome)}</option>`).join('') : '<option value="">Ainda não há produto publicado</option>';
   $('btnSolicitarDestaque').disabled = !publicados.length || !lojaAtiva();
+  const seletorAds = $('vendProdutoAds');
+  if (seletorAds) seletorAds.innerHTML = publicados.length ? '<option value="">Selecionar produto</option>' + publicados.map((produto) => `<option value="${escapeHTML(produto.id)}">${escapeHTML(produto.nome)}</option>`).join('') : '<option value="">Ainda não há produto publicado</option>';
+  const botaoAds = $('btnCriarCampanhaAds');
+  if (botaoAds) botaoAds.disabled = !publicados.length || !lojaAtiva();
   const lista = [...destaques].sort((a, b) => dataValor(b.criadoEm || b.criado_em) - dataValor(a.criadoEm || a.criado_em));
   $('vendDestaques').innerHTML = lista.length ? lista.map((item) => `<div class="seller-row"><div><strong>${escapeHTML(item.nomeProduto || item.nome_produto || 'Produto')}</strong><small>${escapeHTML(item.dias || '')} dias · ${escapeHTML(moeda(item.valor))}</small></div><span class="seller-chip ${classeEstado(String(item.status || 'pendente'))}">${escapeHTML(nomeEstado(String(item.status || 'pendente')))}</span></div>`).join('') : vazio('Ainda não existe nenhuma solicitação de destaque.');
+  renderizarCampanhasAds();
+}
+
+function renderizarCampanhasAds() {
+  const box = $('vendCampanhasAds');
+  if (!box) return;
+  box.innerHTML = campanhasAds.length ? campanhasAds.map((campanha) => {
+    const estado = String(campanha.estado || 'pausada');
+    const nome = produtos.find((produto) => String(produto.id) === String(campanha.produtoId))?.nome || 'Produto';
+    return `<article class="seller-row seller-ad-campaign"><div><strong>${escapeHTML(nome)}</strong><small>${Number(campanha.impressoes30Dias || 0)} impressões · ${Number(campanha.cliques30Dias || 0)} cliques · CTR ${Number(campanha.taxaClique || 0).toLocaleString('pt-AO', { maximumFractionDigits: 2 })}%</small><small>Orçamento ${escapeHTML(moeda(campanha.orcamentoDiarioAoa))}/dia · CPC ${escapeHTML(moeda(campanha.cpcOfertaAoa))} · custo estimado hoje ${escapeHTML(moeda(campanha.custoEstimadoAoa))}</small></div><span class="seller-chip ${estado === 'ativa' ? 'approved' : 'pending'}">${estado === 'ativa' ? 'Ativa · sandbox' : 'Pausada'}</span><button class="seller-btn seller-btn-quiet" type="button" data-toggle-campanha-ads="${escapeHTML(campanha.id)}" data-estado-campanha-ads="${estado === 'ativa' ? 'pausada' : 'ativa'}">${estado === 'ativa' ? 'Pausar' : 'Retomar'}</button></article>`;
+  }).join('') : vazio('Ainda não há campanhas patrocinadas simuladas.');
 }
 
 function renderizarEstatisticas() {
-  const vendasValidas = pedidos.filter((pedido) => pedido.status !== 'cancelado');
-  const faturamento = vendasValidas.reduce((soma, pedido) => soma + valorPedido(pedido), 0);
+  const vendasValidas = pedidos.filter(pedidoComPagamentoConfirmado);
+  const faturamento = vendasValidas.reduce((soma, pedido) => soma + valorPedidoVendedor(pedido), 0);
   setTexto('estTicketMedio', moeda(vendasValidas.length ? faturamento / vendasValidas.length : 0));
   setTexto('estConcluidos', pedidos.filter((pedido) => pedido.status === 'entregue').length);
   setTexto('estPublicados', produtos.filter((produto) => estadoProduto(produto) === 'aprovado').length);
+  const visualizacoes = Number(dashboardOperacional.dados?.kpis?.visualizacoesProdutos || 0);
+  const conversao = visualizacoes ? (vendasValidas.length / visualizacoes) * 100 : 0;
+  setTexto('estConversao', `${conversao.toLocaleString('pt-AO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`);
   const dias = Array.from({ length: 7 }, (_, indice) => {
     const data = new Date(); data.setHours(0, 0, 0, 0); data.setDate(data.getDate() - (6 - indice));
     return data;
   });
   const valores = dias.map((dia) => {
     const inicio = dia.getTime(); const fim = inicio + 86400000;
-    return vendasValidas.filter((pedido) => { const valor = dataValor(pedido.criadoEm || pedido.criado_em); return valor >= inicio && valor < fim; }).reduce((soma, pedido) => soma + valorPedido(pedido), 0);
+    return vendasValidas.filter((pedido) => { const valor = dataValor(pedido.criadoEm || pedido.criado_em); return valor >= inicio && valor < fim; }).reduce((soma, pedido) => soma + valorPedidoVendedor(pedido), 0);
   });
   const maior = Math.max(...valores, 1);
   $('graficoVendasVendedor').innerHTML = dias.map((dia, indice) => `<div class="seller-bar"><strong>${escapeHTML(moeda(valores[indice]))}</strong><i style="height:${Math.max(4, Math.round((valores[indice] / maior) * 120))}px"></i><small>${escapeHTML(dia.toLocaleDateString('pt-AO', { weekday: 'short' }).replace('.', ''))}</small></div>`).join('');
@@ -1155,7 +1308,7 @@ function abrirEditorProduto(produto = null) {
   form.elements.namedItem('estoque').value = '1';
   setTexto('vendFormProdutoTitulo', produto ? 'Editar produto' : 'Novo produto');
   if (produto) {
-    const dados = { nome: produto.nome, categoria: produto.categoria, subcategoria: produto.subcategoria || produto.categoriaSubcategoria || '', preco: produto.preco, precoAntigo: produto.precoAntigo, marca: produto.marca, sku: produto.sku, desconto: produto.desconto, parcelas: produto.parcelas, tag: produto.tag, estoque: produto.estoque, descricao: produto.descricao, imagens: (produto.imagens || []).join(', '), variacoes: variacoesParaTexto(produto.variacoes) };
+    const dados = { nome: produto.nome, categoria: produto.categoria, subcategoria: produto.subcategoria || produto.categoriaSubcategoria || '', preco: produto.preco, precoAntigo: produto.precoAntigo, marca: produto.marca, sku: produto.sku, gtin: produto.gtin || '', desconto: produto.desconto, parcelas: produto.parcelas, tag: produto.tag, estoque: produto.estoque, pesoKg: produto.pesoKg ?? produto.peso_kg ?? 0.5, comprimentoCm: produto.comprimentoCm ?? produto.comprimento_cm ?? '', larguraCm: produto.larguraCm ?? produto.largura_cm ?? '', alturaCm: produto.alturaCm ?? produto.altura_cm ?? '', descricao: produto.descricao, imagens: (produto.imagens || []).join(', '), variacoes: variacoesParaTexto(produto.variacoes) };
     Object.entries(dados).forEach(([nome, valor]) => { const campo = form.elements.namedItem(nome); if (campo) campo.value = valor || ''; });
     form.elements.namedItem('freteGratis').checked = produto.freteGratis === true;
     form.dataset.editId = produto.id;
@@ -1179,7 +1332,7 @@ async function salvarProduto(evento) {
   catch (erro) { return mensagem(erroTexto(erro), false); }
   const imagens = imagensDoCampo(dados.imagens);
   if (imagens.length > LIMITE_IMAGENS_PRODUTO) return mensagem(`Use no máximo ${LIMITE_IMAGENS_PRODUTO} imagens por produto.`, false);
-  const produto = { nome: dados.nome, categoria: dados.categoria, subcategoria: dados.subcategoria || '', preco: dados.preco, precoAntigo: dados.precoAntigo, desconto: dados.desconto, parcelas: dados.parcelas, marca: dados.marca, sku: dados.sku, tag: dados.tag, estoque: Number(dados.estoque), descricao: dados.descricao, imagens, variacoes, freteGratis: form.elements.namedItem('freteGratis').checked };
+  const produto = { nome: dados.nome, categoria: dados.categoria, subcategoria: dados.subcategoria || '', preco: dados.preco, precoAntigo: dados.precoAntigo, desconto: dados.desconto, parcelas: dados.parcelas, marca: dados.marca, sku: dados.sku, gtin: dados.gtin, tag: dados.tag, estoque: Number(dados.estoque), pesoKg: Number(dados.pesoKg || 0.5), comprimentoCm: dados.comprimentoCm ? Number(dados.comprimentoCm) : null, larguraCm: dados.larguraCm ? Number(dados.larguraCm) : null, alturaCm: dados.alturaCm ? Number(dados.alturaCm) : null, descricao: dados.descricao, imagens, variacoes, freteGratis: form.elements.namedItem('freteGratis').checked };
   try {
     const resultado = await guardarProduto(produto, form.dataset.editId || null);
     const produtoId = form.dataset.editId || resultado?.data?.produtoId || resultado?.data?.id || resultado?.produtoId || resultado?.id;
@@ -1284,6 +1437,36 @@ async function solicitarDestaque() {
   catch (erro) { mensagem(erroTexto(erro), false); }
 }
 
+async function criarCampanhaAdsVendedor() {
+  const produtoId = $('vendProdutoAds')?.value;
+  const orcamentoDiarioAoa = Number($('adsOrcamentoDiario')?.value);
+  const cpcOfertaAoa = Number($('adsCpcOferta')?.value);
+  if (!produtoId) return mensagem('Selecione um produto publicado para a campanha.', false);
+  const botao = $('btnCriarCampanhaAds');
+  if (botao) { botao.disabled = true; botao.textContent = 'A criar campanha…'; }
+  try {
+    await call('criarCampanhaAds')({ produtoId, orcamentoDiarioAoa, cpcOfertaAoa });
+    await atualizarListaCampanhasAds();
+    mensagem('Campanha CPC simulada criada. Não será cobrado dinheiro real.');
+  } catch (erro) { mensagem(erroTexto(erro), false); }
+  finally { if (botao) { botao.disabled = false; botao.textContent = 'Criar campanha simulada'; } }
+}
+
+async function atualizarListaCampanhasAds() {
+  const resposta = await call('listarCampanhasAds')();
+  campanhasAds = resposta?.data?.campanhas || resposta?.campanhas || [];
+  renderizarCampanhasAds();
+}
+
+async function alterarCampanhaAdsVendedor(campanhaId, estado) {
+  if (!campanhaId || !['ativa', 'pausada'].includes(estado)) return;
+  try {
+    await call('atualizarCampanhaAds')({ campanhaId, estado });
+    await atualizarListaCampanhasAds();
+    mensagem(estado === 'ativa' ? 'Campanha simulada retomada.' : 'Campanha simulada pausada.');
+  } catch (erro) { mensagem(erroTexto(erro), false); }
+}
+
 async function alterarDisponibilidadeProduto(produtoId, ativo) {
   if (!lojaAtiva()) return mensagem('A loja precisa estar aprovada para gerir produtos.', false);
   try {
@@ -1317,6 +1500,12 @@ function ligarEventos() {
   $('btnLogoUpload').addEventListener('click', enviarLogo);
   $('btnLevantamento').addEventListener('click', solicitarLevantamento);
   $('btnSolicitarDestaque').addEventListener('click', solicitarDestaque);
+  $('btnCriarCampanhaAds')?.addEventListener('click', criarCampanhaAdsVendedor);
+  $('btnExportarEstatisticas')?.addEventListener('click', exportarRelatorioEstatisticas);
+  $('vendCampanhasAds')?.addEventListener('click', (evento) => {
+    const botao = evento.target.closest('[data-toggle-campanha-ads]');
+    if (botao) void alterarCampanhaAdsVendedor(botao.dataset.toggleCampanhaAds, botao.dataset.estadoCampanhaAds);
+  });
   $('btnNovoVideo').addEventListener('click', abrirEditorVideo);
   $('btnFecharVideo').addEventListener('click', fecharEditorVideo);
   $('btnCancelarVideo').addEventListener('click', fecharEditorVideo);
@@ -1343,6 +1532,9 @@ function ligarEventos() {
     const destacar = evento.target.closest('[data-destacar-produto]');
     const alternar = evento.target.closest('[data-alternar-produto]');
     const eliminarVideoBotao = evento.target.closest('[data-eliminar-video]');
+    const atualizarEnvio = evento.target.closest('[data-atualizar-envio]');
+    const etiquetaEnvio = evento.target.closest('[data-etiqueta-envio]');
+    const modalidadeEnvio = evento.target.closest('[data-mudar-modalidade-envio]');
     if (nav) abrirView(nav.dataset.view);
     if (novoProduto) { abrirView('produtos'); abrirEditorProduto(); }
     if (ir) abrirView(ir.dataset.go);
@@ -1352,6 +1544,9 @@ function ligarEventos() {
     const avancarPedido = evento.target.closest('[data-avancar-pedido]');
     if (eliminarVideoBotao) eliminarVideo(eliminarVideoBotao.dataset.eliminarVideo);
     if (avancarPedido) atualizarPedidoVendedor(avancarPedido.dataset.avancarPedido, avancarPedido.dataset.avancarStatus);
+    if (atualizarEnvio) atualizarExpedicao(atualizarEnvio.dataset.atualizarEnvio, atualizarEnvio.dataset.envioEstado);
+    if (etiquetaEnvio) imprimirEtiquetaEnvio(etiquetaEnvio.dataset.etiquetaEnvio);
+    if (modalidadeEnvio) mudarModalidadeEnvio(modalidadeEnvio.dataset.mudarModalidadeEnvio, modalidadeEnvio.dataset.envioModalidade);
   });
 }
 

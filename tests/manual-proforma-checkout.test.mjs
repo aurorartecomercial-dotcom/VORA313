@@ -30,9 +30,10 @@ assert.match(
 );
 assert.match(
   carrinho,
-  /if \(pedido\.proformaManual\) \{\s*enviarPedidoWhatsApp\(pedido\);\s*return;/,
-  'A proforma provisória não pode tentar iniciar um pagamento autenticado.'
+  /if \(pedido\.proformaManual && metodoPagamentoSelecionado === 'transferencia_manual'\) \{\s*enviarPedidoWhatsApp\(pedido\);\s*return;/,
+  'A proforma provisória mantém o envio manual pelo WhatsApp.'
 );
+assert.match(carrinho, /A solicitação provisória ainda não permite pagamento sandbox/);
 assert.match(carrinho, /sem pedido registado/);
 assert.match(carrinho, /return true;\s*}\s*$/, 'A abertura bem-sucedida da fatura deve ter retorno explícito.');
 assert.doesNotMatch(
@@ -47,6 +48,6 @@ assert.match(styles, /\.vora-home-benefit-card\.seller\s*\{/);
 assert.match(styles, /#004f43/);
 assert.match(styles, /\.v31-mobile-nav\s*\{/);
 assert.match(styles, /#003f35/);
-assert.match(serviceWorker, /vora313-cache-v71-desempenho/);
+assert.match(serviceWorker, /vora313-cache-v74-ads-catalogo/);
 
 console.log('OK: fatura proforma manual, WhatsApp e contraste visual protegidos.');

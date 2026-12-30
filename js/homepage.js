@@ -1,7 +1,8 @@
 import { carregarCatalogo, criarCardProduto } from './catalogo.js?v=10-vitrines-rotativas';
 import { CATEGORIAS_VORA } from './categorias-vora.js';
-import { auth } from './config.js';
-import { extrairValorNumerico, escapeHTML } from './utils.js';
+import { auth, functions, supabase } from './config.js';
+import { extrairValorNumerico, escapeHTML, formatarMoeda, imagemProdutoSegura } from './utils.js';
+import { obterIdentificadorVisitante } from './metricas-acesso.js';
 
 const LIMITE_PRODUTOS_HOME = 8;
 const LIMITE_RECENTES_VARIAVEIS = 24;
@@ -95,6 +96,61 @@ function renderizarCards(container, produtos, vazio) {
     if (card) fragment.appendChild(card);
   });
   container.appendChild(fragment);
+}
+
+async function registarEventoPatrocinado(campanhaId, tipo) {
+  try {
+    await supabase.functions.invoke(functions.name || 'api', {
+      body: { name: 'registrarEventoAnuncio', data: { campanhaId, tipo, visitanteId: obterIdentificadorVisitante() } }
+    });
+  } catch (error) {
+    console.debug('[VORA 313] Métrica patrocinada indisponível:', error?.message || error);
+  }
+}
+
+async function carregarAnunciosPatrocinados() {
+  const section = document.getElementById('secaoAdsPatrocinados');
+  const container = document.getElementById('anunciosPatrocinadosGrid');
+  if (!section || !container) return;
+  try {
+    const { data, error } = await supabase.functions.invoke(functions.name || 'api', {
+      body: { name: 'obterAnunciosPatrocinados', data: { visitanteId: obterIdentificadorVisitante(), limite: 6 } }
+    });
+    if (error || data?.error) throw error || new Error(data.error.message || 'Anúncios indisponíveis.');
+    const anuncios = Array.isArray(data?.data) ? data.data : [];
+    if (!anuncios.length) return;
+    container.innerHTML = anuncios.map((anuncio) => {
+      const imagem = imagemProdutoSegura(anuncio.imagens?.[0], '');
+      const destino = `detalhe.html?id=${encodeURIComponent(anuncio.produtoId)}`;
+      return `<article class="vora-sponsored-card"><a href="${destino}" data-campanha-ads="${escapeHTML(anuncio.campanhaId)}"><span class="vora-sponsored-label">Patrocinado · CPC simulado</span>${imagem ? `<img src="${escapeHTML(imagem)}" alt="" loading="lazy">` : ''}<strong>${escapeHTML(anuncio.nome || 'Produto')}</strong><small>${escapeHTML(anuncio.vendedorNome || 'Loja VORA 313')}</small><b>${escapeHTML(formatarMoeda(anuncio.precoValor || anuncio.preco || 0))}</b><small>${anuncio.freteGratis ? 'Frete grátis indicado pelo vendedor' : 'Frete calculado no checkout'}</small><span class="vora-sponsored-cta">Ver produto</span></a></article>`;
+    }).join('');
+    section.hidden = false;
+    const marcarImpressao = (alvo) => {
+      if (alvo.dataset.impressaoRegistada === 'true') return;
+      alvo.dataset.impressaoRegistada = 'true';
+      void registarEventoPatrocinado(alvo.dataset.campanhaAds, 'impressao');
+    };
+    const cards = [...container.querySelectorAll('[data-campanha-ads]')];
+    if ('IntersectionObserver' in window) {
+      const observador = new IntersectionObserver((entradas) => {
+        entradas.filter((entrada) => entrada.isIntersecting).forEach((entrada) => {
+          marcarImpressao(entrada.target);
+          observador.unobserve(entrada.target);
+        });
+      }, { rootMargin: '100px' });
+      cards.forEach((card) => observador.observe(card));
+    } else cards.forEach(marcarImpressao);
+    container.addEventListener('click', async (evento) => {
+      const link = evento.target.closest('[data-campanha-ads]');
+      if (!link) return;
+      evento.preventDefault();
+      await registarEventoPatrocinado(link.dataset.campanhaAds, 'clique');
+      window.location.assign(link.href);
+    });
+  } catch (error) {
+    section.hidden = true;
+    console.debug('[VORA 313] Campanhas patrocinadas não carregadas:', error?.message || error);
+  }
 }
 
 function atualizarBotaoVitrine(tipo) {
@@ -216,6 +272,7 @@ function atualizarCtaAutenticacao(user) {
 }
 
 async function iniciarHomepage() {
+  void carregarAnunciosPatrocinados();
   ligarPesquisaHero();
   document.getElementById('verOutrasOfertas')?.addEventListener('click', () => mostrarOutrosDaVitrine('ofertas'));
   document.getElementById('verOutrosNovos')?.addEventListener('click', () => mostrarOutrosDaVitrine('novos'));

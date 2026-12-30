@@ -2,10 +2,11 @@ import { initCarrinho, abrirSacola, adicionarProdutoCarrinho } from './carrinho.
 import { obterProdutoPublico, buscarCatalogo, criarCardProduto } from './catalogo.js?v=8-desempenho';
 import { initMobileMenu } from './menu.js';
 import { adicionarAvaliacao, consultarElegibilidadeAvaliacao, obterAvaliacao, obterAvaliacoesRecentes } from './avaliacoes.js';
-import { atualizarMetaTags, escapeHTML, mostrarToast, IMAGEM_FALLBACK, imagemProdutoSegura, urlSegura } from './utils.js';
+import { atualizarMetaTags, escapeHTML, formatarMoeda, mostrarToast, IMAGEM_FALLBACK, imagemProdutoSegura, urlSegura } from './utils.js';
 import { registrarVista } from './fase3.js';
 import { registarAcessoPublico } from './metricas-acesso.js?v=1';
 import { initFavoritos, verificarFavorito } from './favoritos.js';
+import { supabase } from './config.js';
 
 let catalogoAtual = [];
 let produtoAtual = null;
@@ -71,6 +72,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     executarQuandoLivre(() => registarVisualizacaoPublica(produtoAtual));
     executarQuandoLivre(() => renderizarRecomendacoes(produtoAtual));
     executarQuandoLivre(() => carregarAvaliacaoAsync(produtoAtual.id));
+    executarQuandoLivre(() => renderizarOfertasComparadas(produtoAtual));
 });
 
 // Os cartões de produtos relacionados são criados depois do carregamento e
@@ -100,6 +102,36 @@ function mostrarErro(mensagem) {
             <p>${escapeHTML(mensagem)}</p>
             <p style="margin-top:20px;"><a href="index.html" style="color:var(--cor-esmeralda);font-weight:700;">Voltar para a loja</a></p>
         </div>`;
+}
+
+async function renderizarOfertasComparadas(produto) {
+    const gtin = String(produto?.gtin || '').trim();
+    if (!gtin) return;
+    try {
+        const { data, error } = await supabase.from('catalogo_ofertas_publico')
+            .select('produto_id,gtin,nome,marca,preco,preco_valor,estoque,frete_gratis,parcelas,vendedor_id,vendedor_nome,avaliacao_media,avaliacao_total,reputacao_vendedor,total_vendedores')
+            .eq('gtin', gtin)
+            .order('preco_valor', { ascending: true });
+        if (error) throw error;
+        const ofertas = Array.isArray(data) ? data : [];
+        if (ofertas.length < 2) return;
+        const container = document.getElementById('detalhesConteudo');
+        if (!container) return;
+        const cards = ofertas.map((oferta) => {
+            const nota = Number(oferta.avaliacao_total || 0) > 0 ? `${Number(oferta.avaliacao_media || 0).toLocaleString('pt-AO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ★` : 'Sem avaliações';
+            const reputacao = Number(oferta.reputacao_vendedor || 0) > 0 ? `Reputação ${Number(oferta.reputacao_vendedor).toFixed(0)}/100` : 'Reputação em avaliação';
+            const frete = oferta.frete_gratis ? 'Frete grátis indicado pelo vendedor' : 'Frete calculado no checkout';
+            const atual = String(oferta.produto_id) === String(produto.id);
+            return `<article class="detalhe-oferta-card${atual ? ' atual' : ''}"><div><strong>${escapeHTML(oferta.vendedor_nome || 'Loja VORA')}</strong>${atual ? '<span class="detalhe-oferta-atual">Esta oferta</span>' : ''}</div><b class="detalhe-oferta-preco">${escapeHTML(formatarMoeda(oferta.preco_valor || oferta.preco || 0))}</b><small>${escapeHTML(frete)}</small><small>${escapeHTML(nota)} · ${escapeHTML(reputacao)}</small><small>${Number(oferta.estoque || 0) > 0 ? 'Em stock' : 'Stock a confirmar'}${oferta.parcelas ? ` · ${escapeHTML(oferta.parcelas)}` : ''}</small>${atual ? '' : `<a href="detalhe.html?id=${encodeURIComponent(oferta.produto_id)}">Ver esta oferta</a>`}</article>`;
+        }).join('');
+        const section = document.createElement('section');
+        section.className = 'detalhe-ofertas-comparadas';
+        section.setAttribute('aria-labelledby', 'tituloOfertasComparadas');
+        section.innerHTML = `<div><p class="detalhe-ofertas-kicker">Mesmo GTIN informado</p><h2 id="tituloOfertasComparadas">Compare ofertas deste produto</h2><p>Compare preço, stock e loja. O frete final depende da sua província e município. Confirme os detalhes do anúncio antes de comprar.</p></div><div class="detalhe-ofertas-grid">${cards}</div>`;
+        container.append(section);
+    } catch (error) {
+        console.warn('Não foi possível carregar as ofertas comparadas:', error?.message || error);
+    }
 }
 
 function gruposVariacao(produto) {

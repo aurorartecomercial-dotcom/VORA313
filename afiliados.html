@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="pt-AO">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Partilhe produtos da VORA 313 e acompanhe comissões de afiliado em Kwanzas." />
+  <title>Programa de afiliados | VORA 313</title>
+  <link rel="icon" type="image/png" href="logo-vora-313.png" />
+  <link rel="stylesheet" href="style.css?v=53-afiliados" />
+  <style>
+    .affiliate-page { max-width:980px; margin:28px auto 64px; padding:0 16px; color:#1f2937; }
+    .affiliate-top { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:22px; }
+    .affiliate-brand { color:var(--cor-esmeralda,#075e48); font-weight:800; text-decoration:none; font-size:20px; }
+    .affiliate-intro,.affiliate-card { background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding:22px; box-shadow:0 8px 24px rgba(15,23,42,.05); }
+    .affiliate-intro { background:linear-gradient(135deg,#075e48,#0b795c); color:#fff; margin-bottom:18px; }
+    .affiliate-intro h1 { color:#fff; margin:0 0 8px; font-size:clamp(24px,4vw,36px); }
+    .affiliate-intro p,.affiliate-auth p,.affiliate-card p { line-height:1.55; }
+    .affiliate-intro p { margin:0; max-width:720px; }
+    .affiliate-auth { max-width:520px; margin:0 auto; }
+    .affiliate-auth h2,.affiliate-card h2 { margin:0 0 8px; color:#075e48; font-size:19px; }
+    .affiliate-auth p,.affiliate-card p { color:#5b6472; }
+    .affiliate-form { display:grid; gap:12px; margin-top:16px; }
+    .affiliate-form label { display:grid; gap:6px; font-weight:650; }
+    .affiliate-form input { width:100%; border:1px solid #cbd5e1; border-radius:9px; padding:12px; font:inherit; }
+    .affiliate-actions { display:flex; flex-wrap:wrap; gap:10px; }
+    .affiliate-button { border:0; border-radius:9px; background:#075e48; color:#fff; padding:12px 16px; font:inherit; font-weight:700; cursor:pointer; }
+    .affiliate-button.secondary { background:#edf5f2; color:#075e48; }
+    .affiliate-button:disabled { opacity:.55; cursor:wait; }
+    .affiliate-status { min-height:22px; color:#8a3b12; font-size:14px; }
+    .affiliate-dashboard[hidden],.affiliate-auth[hidden] { display:none; }
+    .affiliate-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:16px 0; }
+    .affiliate-metric { background:#f7faf9; border:1px solid #e3eeea; border-radius:12px; padding:15px; }
+    .affiliate-metric span { display:block; color:#56616e; font-size:13px; }
+    .affiliate-metric strong { display:block; margin-top:5px; color:#075e48; font-size:21px; }
+    .affiliate-link-box { display:flex; gap:8px; margin:12px 0; }
+    .affiliate-link-box input { flex:1; min-width:0; border:1px solid #cbd5e1; border-radius:9px; padding:11px; font:inherit; }
+    .affiliate-table-wrap { overflow-x:auto; margin-top:12px; }
+    .affiliate-table { width:100%; border-collapse:collapse; min-width:560px; }
+    .affiliate-table th,.affiliate-table td { padding:11px 9px; border-bottom:1px solid #edf0f2; text-align:left; font-size:14px; }
+    .affiliate-table th { color:#56616e; font-size:12px; text-transform:uppercase; }
+    .affiliate-badge { display:inline-block; border-radius:999px; padding:4px 9px; background:#edf5f2; color:#075e48; font-size:12px; font-weight:700; }
+    .affiliate-note { margin-top:16px; padding:13px; border-left:4px solid #d7ac37; background:#fff9e9; color:#61521f; border-radius:6px; font-size:14px; }
+    @media (max-width:640px) { .affiliate-page{margin-top:16px}.affiliate-intro,.affiliate-card{padding:17px}.affiliate-summary{grid-template-columns:1fr}.affiliate-top{align-items:flex-start}.affiliate-link-box{flex-direction:column} }
+  </style>
+</head>
+<body>
+  <main class="affiliate-page">
+    <header class="affiliate-top"><a class="affiliate-brand" href="index.html">VORA 313</a><a href="index.html">Voltar à loja</a></header>
+    <section class="affiliate-intro" aria-labelledby="affiliateTitle">
+      <h1 id="affiliateTitle">Recomende produtos. Acompanhe as suas comissões.</h1>
+      <p>Crie a sua ligação pessoal, partilhe-a e veja as compras atribuídas à sua conta. O programa começa com comissão interna de 1%, sujeita ao limite da comissão da plataforma.</p>
+    </section>
+    <section id="affiliateAuth" class="affiliate-card affiliate-auth">
+      <h2>Aceder ao programa</h2><p>Entre ou crie uma conta VORA 313 para receber o seu código de partilha.</p>
+      <form id="affiliateForm" class="affiliate-form">
+        <label for="affiliateEmail">E-mail<input id="affiliateEmail" type="email" autocomplete="email" required maxlength="254" /></label>
+        <label for="affiliatePassword">Palavra-passe<input id="affiliatePassword" type="password" autocomplete="current-password" required minlength="8" /></label>
+        <div class="affiliate-actions"><button class="affiliate-button" type="submit" data-auth-action="login">Entrar</button><button class="affiliate-button secondary" type="button" data-auth-action="signup">Criar conta</button></div>
+      </form>
+      <p id="affiliateAuthStatus" class="affiliate-status" role="status" aria-live="polite"></p>
+    </section>
+    <section id="affiliateDashboard" class="affiliate-dashboard" hidden>
+      <p id="affiliateDashboardStatus" class="affiliate-status" role="status" aria-live="polite"></p>
+      <article class="affiliate-card">
+        <div class="affiliate-top"><div><h2>A sua ligação de afiliado</h2><p id="affiliateAccount"></p></div><button id="affiliateLogout" class="affiliate-button secondary" type="button">Terminar sessão</button></div>
+        <label for="affiliateLink">Ligação para partilhar</label><div class="affiliate-link-box"><input id="affiliateLink" readonly aria-label="Ligação de afiliado" /><button id="affiliateCopy" class="affiliate-button" type="button">Copiar ligação</button></div>
+        <p>Código: <span id="affiliateCode" class="affiliate-badge"></span> · Comissão actual: <strong id="affiliateRate"></strong></p>
+      </article>
+      <div class="affiliate-summary" aria-label="Resumo de comissões">
+        <article class="affiliate-metric"><span>Vendas atribuídas</span><strong id="affiliateSales">0</strong></article>
+        <article class="affiliate-metric"><span>À espera da entrega</span><strong id="affiliatePending">0 Kz</strong></article>
+        <article class="affiliate-metric"><span>Retido no prazo de segurança</span><strong id="affiliateHeld">0 Kz</strong></article>
+      </div>
+      <article class="affiliate-card"><h2>Comissões disponíveis</h2><p id="affiliateAvailable">0 Kz</p>
+        <div class="affiliate-table-wrap"><table class="affiliate-table"><thead><tr><th>Pedido</th><th>Data</th><th>Comissão</th><th>Estado</th></tr></thead><tbody id="affiliateCommissions"></tbody></table></div>
+        <p class="affiliate-note" id="affiliateNotice">As comissões ficam pendentes até à confirmação do pagamento e entrega; depois passam por um prazo de segurança de 72 horas. A VORA gere os pagamentos ao afiliado. Este painel não inicia levantamentos automáticos.</p>
+      </article>
+    </section>
+  </main>
+  <script type="module" src="js/afiliados.js?v=1"></script>
+</body>
+</html>

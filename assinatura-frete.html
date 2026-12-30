@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-AO">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Simule o custo mensal e a poupança potencial de um plano de entregas da VORA 313." />
+  <title>Simulador de assinatura e frete | VORA 313</title>
+  <link rel="stylesheet" href="style.css?v=53-afiliados" />
+  <style>
+    .frete-page{max-width:860px;margin:30px auto;padding:0 16px 48px;color:#1f2937}.frete-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}.frete-top a:first-child{font-size:20px;font-weight:800;color:#075e48;text-decoration:none}.frete-card{background:#fff;border:1px solid #e1e7e4;border-radius:16px;padding:22px;box-shadow:0 8px 24px rgba(15,23,42,.05)}.frete-hero{background:linear-gradient(135deg,#075e48,#0b795c);color:#fff;margin-bottom:16px}.frete-hero h1{color:#fff;margin:0 0 8px;font-size:clamp(24px,4vw,34px)}.frete-hero p{line-height:1.55;margin:0}.frete-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}.frete-grid label{display:grid;gap:7px;font-weight:650}.frete-grid input{min-width:0;border:1px solid #cbd5e1;border-radius:9px;padding:12px;font:inherit}.frete-result{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.frete-metric{border-radius:12px;background:#f6faf8;border:1px solid #e4eeea;padding:15px}.frete-metric span{display:block;color:#5b6472;font-size:13px}.frete-metric strong{display:block;margin-top:6px;color:#075e48;font-size:20px}.frete-message{min-height:24px;color:#8a3b12}.frete-note{margin-top:16px;padding:13px;background:#fff8e6;border-left:4px solid #d7ac37;border-radius:6px;line-height:1.5;font-size:14px}@media(max-width:650px){.frete-page{margin-top:16px}.frete-card{padding:17px}.frete-grid,.frete-result{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <main class="frete-page">
+    <header class="frete-top"><a href="index.html">VORA 313</a><a href="index.html">Voltar à loja</a></header>
+    <section class="frete-card frete-hero"><h1>Simule o plano de entregas</h1><p>Compare uma mensalidade hipotética com o frete que costuma pagar. Ajuste os valores à sua rotina em Angola.</p></section>
+    <section class="frete-card" aria-labelledby="freteInputsTitle">
+      <h2 id="freteInputsTitle">Os seus valores mensais</h2>
+      <div class="frete-grid">
+        <label for="freteMensalidade">Mensalidade simulada (Kz)<input id="freteMensalidade" type="number" min="0" max="1000000" step="100" value="2500" inputmode="decimal" /></label>
+        <label for="freteEntregas">Entregas estimadas por mês<input id="freteEntregas" type="number" min="0" max="100" step="1" value="4" inputmode="numeric" /></label>
+        <label for="freteMedio">Frete médio por entrega (Kz)<input id="freteMedio" type="number" min="0" max="1000000" step="100" value="1500" inputmode="decimal" /></label>
+      </div>
+      <p id="freteErro" class="frete-message" role="status" aria-live="polite"></p>
+      <div class="frete-result" aria-live="polite">
+        <article class="frete-metric"><span>Frete estimado sem plano</span><strong id="freteEstimado">—</strong></article>
+        <article class="frete-metric"><span>Saldo após a mensalidade</span><strong id="freteSaldo">—</strong></article>
+        <article class="frete-metric"><span>Entregas para equilibrar</span><strong id="freteEquilibrio">—</strong></article>
+      </div>
+      <p id="freteConclusao" class="frete-note"></p>
+      <p class="frete-note">Esta página é apenas um simulador: não cria uma assinatura, não cobra valores e não altera o frete de uma compra.</p>
+    </section>
+  </main>
+  <script type="module" src="js/assinatura-frete.js?v=1"></script>
+</body>
+</html>

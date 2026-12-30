@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vora313-cache-v71-desempenho';
+const CACHE_NAME = 'vora313-cache-v74-ads-catalogo';
 const APP_SHELL = [
   // A versão anterior descarregava dezenas de páginas e módulos em paralelo
   // na primeira visita. Isso congestiona dados móveis. O restante continua

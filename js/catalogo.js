@@ -62,6 +62,7 @@ function mapearProdutoSupabase(row) {
     imagens: arraySegura(row.imagens),
     marca: row.marca || '',
     sku: row.sku || '',
+    gtin: row.gtin || '',
     tag: row.tag || '',
     estoque: Number(row.estoque || 0),
     vendedorId: row.vendedor_id || '',

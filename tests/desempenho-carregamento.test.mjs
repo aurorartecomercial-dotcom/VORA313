@@ -29,7 +29,7 @@ assert.doesNotMatch(
 
 assert.match(index, /xeuthybpiphiejfvjrtu\.supabase\.co/);
 assert.doesNotMatch(index, /<script type="module" src="js\/(carrinho|fidelidade|favoritos|fase3)\.js/, 'Módulos já importados pelo app não devem ser descarregados outra vez.');
-assert.match(serviceWorker, /vora313-cache-v71-desempenho/);
+assert.match(serviceWorker, /vora313-cache-v74-ads-catalogo/);
 assert.match(serviceWorker, /'\.\/','\.\/index\.html','\.\/style\.css','\.\/logo-vora-313\.png','\.\/manifest\.json'/);
 assert.doesNotMatch(serviceWorker, /'\.\/produtos\.json'/, 'O Service Worker não deve ocupar a primeira visita com catálogos inteiros.');
 

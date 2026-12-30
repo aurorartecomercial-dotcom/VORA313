@@ -2,6 +2,7 @@ import { escapeHTML, extrairValorNumerico, formatarMoeda, imagemProdutoSegura, m
 import { auth, CONFIG, functions } from './config.js';
 import { signInAnonymously } from './supabase-compat.js';
 import { httpsCallable } from './supabase-compat.js';
+import { obterCodigoAfiliado } from './afiliado-ref.mjs';
 
 let carrinho = [];
 let carrinhoCarregado = false;
@@ -18,6 +19,9 @@ let inputTelefone;
 let inputNif;
 let inputMorada;
 let selectBairro;
+let selectProvincia;
+let selectMunicipio;
+let selectModalidadeEnvio;
 let inputObservacao;
 let btnSalvarCliente;
 let cupomAplicado = '';
@@ -36,6 +40,24 @@ const FRETES_PROFORMA = Object.freeze({
   'Namacunde (Santa Clara)': 2000, 'Curoca (Cunene)': 3500,
   'Cahama (Cunene)': 3000, 'Outro (Cunene)': 4000
 });
+const ZONAS_ENTREGA = [
+  { provincia: 'Luanda', municipio: 'Luanda', bairro: 'Luanda Centro' },
+  { provincia: 'Luanda', municipio: 'Ingombota', bairro: 'Ingombota' },
+  { provincia: 'Luanda', municipio: 'Maianga', bairro: 'Maianga' },
+  { provincia: 'Luanda', municipio: 'Rangel', bairro: 'Rangel' },
+  { provincia: 'Luanda', municipio: 'Cazenga', bairro: 'Cazenga' },
+  { provincia: 'Luanda', municipio: 'Viana', bairro: 'Viana' },
+  { provincia: 'Luanda', municipio: 'Talatona', bairro: 'Talatona' },
+  { provincia: 'Luanda', municipio: 'Kilamba', bairro: 'Kilamba' },
+  { provincia: 'Luanda', municipio: 'Benfica', bairro: 'Benfica' },
+  { provincia: 'Cunene', municipio: 'Cuanhama', bairro: 'Ondjiva (Cunene)' },
+  { provincia: 'Cunene', municipio: 'Ombadja', bairro: 'Ombadja (Xangongo)' },
+  { provincia: 'Cunene', municipio: 'Cuvelai', bairro: 'Cuvelai (Cunene)' },
+  { provincia: 'Cunene', municipio: 'Namacunde', bairro: 'Namacunde (Santa Clara)' },
+  { provincia: 'Cunene', municipio: 'Curoca', bairro: 'Curoca (Cunene)' },
+  { provincia: 'Cunene', municipio: 'Cahama', bairro: 'Cahama (Cunene)' },
+  { provincia: 'Cunene', municipio: 'Outra zona', bairro: 'Outro (Cunene)' }
+];
 
 function normalizarVariacaoCarrinho(variacao) {
   if (!variacao || typeof variacao !== 'object' || Array.isArray(variacao)) return {};
@@ -67,8 +89,10 @@ function obterChavePedido() {
   return nova;
 }
 
-function obterChavePagamento(pedidoId) {
-  const chave = `${PAYMENT_IDEMPOTENCY_PREFIX}${pedidoId}`;
+function obterChavePagamento(pedidoId, metodo) {
+  const banco = metodo === 'cartao' ? (document.getElementById('pagBanco')?.value || 'visa') : 'geral';
+  const escopo = `${metodo}_${banco}`.replace(/[^a-z0-9_-]/gi, '_');
+  const chave = `${PAYMENT_IDEMPOTENCY_PREFIX}${pedidoId}_${escopo}`;
   const existente = localStorage.getItem(chave);
   if (existente && /^[a-zA-Z0-9_-]{16,128}$/.test(existente)) return existente;
   const nova = crypto.randomUUID ? crypto.randomUUID() : `pay_${Date.now()}_${Math.random().toString(36).slice(2, 14)}`;
@@ -93,6 +117,9 @@ export function initCarrinho() {
   inputNif = document.getElementById('inputNif');
   inputMorada = document.getElementById('inputMorada');
   selectBairro = document.getElementById('selectBairro');
+  selectProvincia = document.getElementById('selectProvincia');
+  selectMunicipio = document.getElementById('selectMunicipio');
+  selectModalidadeEnvio = document.getElementById('selectModalidadeEnvio');
   inputObservacao = document.getElementById('inputObservacao');
   btnSalvarCliente = document.getElementById('btnSalvarCliente');
 
@@ -121,9 +148,13 @@ export function initCarrinho() {
     document.getElementById('toast-notificacao').style.top = '-100px';
   });
   btnSalvarCliente?.addEventListener('click', finalizarPedido);
+  selectProvincia?.addEventListener('change', atualizarMunicipiosEntrega);
+  selectMunicipio?.addEventListener('change', atualizarZonaSelecionada);
   document.querySelectorAll('[data-metodo-pagamento]').forEach((botao) => {
     botao.addEventListener('click', () => definirMetodoPagamento(botao.dataset.metodoPagamento));
   });
+  document.getElementById('pagBanco')?.addEventListener('change', atualizarEstimativaParcelas);
+  document.getElementById('pagParcelas')?.addEventListener('change', atualizarEstimativaParcelas);
 
   modalCliente?.addEventListener('click', (event) => {
     if (event.target === modalCliente) fecharModalCliente();
@@ -151,6 +182,34 @@ export function initCarrinho() {
   });
   configurarGPS();
   return true;
+}
+
+function atualizarMunicipiosEntrega() {
+  if (!selectMunicipio || !selectProvincia) return;
+  const zonas = ZONAS_ENTREGA.filter((zona) => zona.provincia === selectProvincia.value);
+  selectMunicipio.replaceChildren();
+  const inicial = document.createElement('option');
+  inicial.value = '';
+  inicial.textContent = zonas.length ? 'Selecione o município...' : 'Seleccione primeiro a província';
+  selectMunicipio.append(inicial);
+  for (const zona of zonas) {
+    const opcao = document.createElement('option');
+    opcao.value = zona.municipio;
+    opcao.textContent = zona.municipio;
+    selectMunicipio.append(opcao);
+  }
+  selectMunicipio.disabled = !zonas.length;
+  selectBairro.value = '';
+  atualizarZonaSelecionada();
+}
+
+function atualizarZonaSelecionada() {
+  const zona = ZONAS_ENTREGA.find((item) => item.provincia === selectProvincia?.value && item.municipio === selectMunicipio?.value);
+  if (selectBairro) selectBairro.value = zona?.bairro || '';
+  const opcaoFlex = selectModalidadeEnvio?.querySelector('option[value="flex"]');
+  if (!opcaoFlex) return;
+  opcaoFlex.disabled = zona?.provincia !== 'Luanda';
+  if (opcaoFlex.disabled && selectModalidadeEnvio.value === 'flex') selectModalidadeEnvio.value = 'padrao';
 }
 
 function configurarGPS() {
@@ -435,6 +494,7 @@ function criarProformaManual(cliente) {
     codigoRastreio: 'A confirmar pela VORA',
     numeroFatura: referencia,
     status: 'aguardando_validacao',
+    modalidadeEnvio: cliente.modalidadeEnvio || 'padrao',
     subtotal,
     frete,
     valorDesconto: 0,
@@ -463,6 +523,9 @@ async function finalizarPedido() {
     nif: inputNif?.value.trim() || '',
     morada: inputMorada?.value.trim() || '',
     bairro: selectBairro?.value || '',
+    provincia: selectProvincia?.value || '',
+    municipio: selectMunicipio?.value || '',
+    modalidadeEnvio: selectModalidadeEnvio?.value || 'padrao',
     observacao: inputObservacao?.value.trim() || ''
   };
   const erros = validarCliente(cliente.nome, cliente.telefone, cliente.nif);
@@ -471,7 +534,7 @@ async function finalizarPedido() {
     if (alvo) alvo.textContent = erros[campo] || '';
   }
   if (Object.keys(erros).length || !cliente.bairro) {
-    if (!cliente.bairro) mostrarToast('Selecione o bairro para entrega.', 'info');
+    if (!cliente.bairro) mostrarToast('Selecione a província e o município para entrega.', 'info');
     return;
   }
   try {
@@ -486,7 +549,9 @@ async function finalizarPedido() {
     const resposta = await criarPedido({
       itens: carrinho.map(({ produtoId, quantidade, variacao }) => ({ produtoId, quantidade, variacao: normalizarVariacaoCarrinho(variacao) })),
       cliente,
+      modalidadeEnvio: cliente.modalidadeEnvio,
       cupom: cupomAplicado,
+      codigoAfiliado: obterCodigoAfiliado() || null,
       idempotencyKey: obterChavePedido()
     });
     fecharModalCliente();
@@ -514,8 +579,15 @@ function abrirModalPagamento(pedido) {
   if (!modalPagamento || !pedido) return;
   pedidoEmPagamento = pedido;
   metodoPagamentoSelecionado = 'transferencia_manual';
+  const parcelas = document.getElementById('pagParcelas');
+  if (parcelas) parcelas.value = '1';
+  atualizarEstimativaParcelas();
   document.getElementById('pagProdutos').textContent = formatarMoeda(pedido.subtotal);
   document.getElementById('pagFrete').textContent = formatarMoeda(pedido.frete);
+  const nomesModalidade = { padrao: 'Envio Padrão', flex: 'Flex · simulação', full: 'Full' };
+  const modalidade = pedido.modalidadeEnvio || pedido.cliente?.modalidadeEnvio || 'padrao';
+  const resumoEnvio = document.getElementById('pagModalidadeEnvio');
+  if (resumoEnvio) resumoEnvio.textContent = nomesModalidade[modalidade] || 'Envio Padrão';
   document.getElementById('pagValor').textContent = formatarMoeda(pedido.valorTotal);
   document.getElementById('pagRef').textContent = pedido.numeroFatura;
   const linhaDesconto = document.getElementById('linhaDesconto');
@@ -560,6 +632,10 @@ function definirMetodoPagamento(metodo) {
   });
   const mensagem = document.getElementById('pagMetodoEstado');
   const botaoConfirmar = document.getElementById('btnConfirmarPagamento');
+  const opcoesCartao = document.getElementById('pagOpcoesCartao');
+  const infoManual = document.getElementById('pagInfoManual');
+  if (opcoesCartao) opcoesCartao.style.display = metodo === 'cartao' ? 'block' : 'none';
+  if (infoManual) infoManual.style.display = metodo === 'transferencia_manual' ? 'block' : 'none';
   if (metodo === 'transferencia_manual') {
     if (mensagem) {
       mensagem.textContent = pedidoEmPagamento?.proformaManual
@@ -572,18 +648,39 @@ function definirMetodoPagamento(metodo) {
       botaoConfirmar.style.opacity = '1';
       botaoConfirmar.style.cursor = 'pointer';
     }
+  } else {
+    if (mensagem) {
+      mensagem.textContent = 'Modo sandbox: esta tentativa não envia dinheiro nem confirma o pedido. A confirmação só ocorre por webhook assinado ou pela equipa VORA.';
+    }
+    if (botaoConfirmar) {
+      botaoConfirmar.disabled = false;
+      botaoConfirmar.textContent = '🧪 Registar tentativa sandbox';
+      botaoConfirmar.style.opacity = '1';
+      botaoConfirmar.style.cursor = 'pointer';
+    }
+    atualizarEstimativaParcelas();
   }
+}
+
+function atualizarEstimativaParcelas() {
+  const linha = document.getElementById('pagEstimativaParcelas');
+  const parcelas = Number(document.getElementById('pagParcelas')?.value || 1);
+  if (!linha || !pedidoEmPagamento) return;
+  const valor = Number(pedidoEmPagamento.valorTotal || 0) / Math.max(1, parcelas);
+  linha.textContent = parcelas > 1
+    ? `Simulação: ${parcelas} × ${formatarMoeda(valor)}. Sem crédito aprovado ou cobrança.`
+    : 'Simulação informativa, sem crédito aprovado ou cobrança.';
 }
 
 async function iniciarPagamentoManual() {
   const pedido = pedidoEmPagamento;
   if (!pedido) return;
-  if (metodoPagamentoSelecionado !== 'transferencia_manual') {
-    mostrarToast('Este método de pagamento ainda não está ativo.', 'info');
+  if (pedido.proformaManual && metodoPagamentoSelecionado === 'transferencia_manual') {
+    enviarPedidoWhatsApp(pedido);
     return;
   }
   if (pedido.proformaManual) {
-    enviarPedidoWhatsApp(pedido);
+    mostrarToast('A solicitação provisória ainda não permite pagamento sandbox.', 'info');
     return;
   }
   const botao = document.getElementById('btnConfirmarPagamento');
@@ -594,11 +691,19 @@ async function iniciarPagamentoManual() {
   try {
     await garantirSessao();
     const iniciarPagamento = httpsCallable(functions, 'iniciarPagamentoPedido');
-    await iniciarPagamento({
+    const resposta = await iniciarPagamento({
       pedidoId: pedido.pedidoId,
       metodo: metodoPagamentoSelecionado,
-      idempotencyKey: obterChavePagamento(pedido.pedidoId)
+      banco: document.getElementById('pagBanco')?.value || 'visa',
+      idempotencyKey: obterChavePagamento(pedido.pedidoId, metodoPagamentoSelecionado)
     });
+    if (metodoPagamentoSelecionado !== 'transferencia_manual') {
+      const pagamento = resposta.data || {};
+      const mensagem = document.getElementById('pagMetodoEstado');
+      if (mensagem) mensagem.textContent = `Tentativa sandbox registada (${pagamento.status || 'aguarda_cliente'}). Nenhum valor foi debitado. Referência: ${pagamento.referencia || pagamento.pagamentoId || '—'}.`;
+      mostrarToast('Tentativa sandbox registada. Pagamento não confirmado.', 'info');
+      return;
+    }
   } catch (error) {
     // A migração ou a nova Edge Function pode ainda não ter sido publicada.
     // Mantemos o fluxo atual por WhatsApp para não bloquear uma venda legítima.
@@ -607,10 +712,12 @@ async function iniciarPagamentoManual() {
   } finally {
     if (botao) {
       botao.disabled = false;
-      botao.textContent = '💬 2. Enviar pedido pelo WhatsApp';
+      botao.textContent = metodoPagamentoSelecionado === 'transferencia_manual'
+        ? '💬 2. Enviar pedido pelo WhatsApp'
+        : '🧪 Registar tentativa sandbox';
     }
   }
-  enviarPedidoWhatsApp(pedido);
+  if (metodoPagamentoSelecionado === 'transferencia_manual') enviarPedidoWhatsApp(pedido);
 }
 
 function limparCarrinho() {

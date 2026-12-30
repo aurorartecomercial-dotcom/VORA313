@@ -1932,7 +1932,10 @@ function renderizarFinanceiroAdmin() {
         const codigo = item.codigoRastreio || item.codigo_rastreio || '—';
         const referencia = item.referencia || item.numeroFatura || item.numero_fatura || '—';
         const metodo = String(item.metodo || 'transferencia_manual').replaceAll('_', ' ');
-        return `<tr><td style="padding:9px;"><strong>${escapeHTML(codigo)}</strong><br><small>${escapeHTML(item.criadoEm || item.criado_em || '')}</small></td><td style="padding:9px;font-family:monospace;">${escapeHTML(referencia)}</td><td style="padding:9px;text-transform:capitalize;">${escapeHTML(metodo)}</td><td style="padding:9px;font-weight:700;">${moedaAdmin(numeroFinanceiro(item.valor))}</td><td style="padding:9px;">Aguardando comprovativo</td><td style="padding:9px;"><button class="btn-admin" style="background:#087f5b" data-financeiro-confirmar-pagamento="${escapeHTML(item.id)}">✅ Confirmar pagamento</button></td></tr>`;
+        const sandbox = item.metadados?.sandbox === true || item.metadata?.sandbox === true;
+        const estadoPagamento = sandbox ? 'Sandbox · aguarda webhook assinado' : 'Aguardando comprovativo';
+        const acaoPagamento = sandbox ? '—' : `<button class="btn-admin" style="background:#087f5b" data-financeiro-confirmar-pagamento="${escapeHTML(item.id)}">✅ Confirmar pagamento</button>`;
+        return `<tr><td style="padding:9px;"><strong>${escapeHTML(codigo)}</strong><br><small>${escapeHTML(item.criadoEm || item.criado_em || '')}</small></td><td style="padding:9px;font-family:monospace;">${escapeHTML(referencia)}</td><td style="padding:9px;text-transform:capitalize;">${escapeHTML(metodo)}</td><td style="padding:9px;font-weight:700;">${moedaAdmin(numeroFinanceiro(item.valor))}</td><td style="padding:9px;">${escapeHTML(estadoPagamento)}</td><td style="padding:9px;">${acaoPagamento}</td></tr>`;
     }).join('') : '<tr><td colspan="6" style="padding:18px;text-align:center;">Não há comprovativos aguardando confirmação.</td></tr>';
 
     const posVenda = document.getElementById('corpoPedidosPosVenda');

@@ -12,6 +12,7 @@ const $ = (id) => document.getElementById(id);
 let produtosDaLoja = [];
 let videosDaLoja = [];
 let avaliacaoDaLoja = { media: 0, total: 0 };
+let reputacaoDaLoja = null;
 let categoriaSelecionada = 'todos';
 let produtosFiltradosDaLoja = [];
 let paginaProdutosDaLoja = 1;
@@ -470,12 +471,20 @@ function linkInstagram(valor) {
 
 async function carregarAvaliacaoDaLoja() {
   avaliacaoDaLoja = { media: 0, total: 0, estrelas_1: 0, estrelas_2: 0, estrelas_3: 0, estrelas_4: 0, estrelas_5: 0, recentes: [] };
+  reputacaoDaLoja = null;
   if (!vendedorId) return;
   try {
     const [resumo, recentes] = await Promise.all([obterResumoVendedor(vendedorId), obterAvaliacoesVendedor(vendedorId, 8)]);
     avaliacaoDaLoja = { ...resumo, recentes };
   } catch (erro) {
     console.warn('[VORA 313] Avaliações da loja indisponíveis:', erro?.message || erro);
+  }
+  try {
+    const { data, error } = await supabase.from('vendedor_reputacao').select('*').eq('vendedor_id', vendedorId).maybeSingle();
+    if (error) throw error;
+    reputacaoDaLoja = data || null;
+  } catch (erro) {
+    console.warn('[VORA 313] Reputação operacional indisponível:', erro?.message || erro);
   }
 }
 function configurarPartilha(nomeLoja, descricao) {
@@ -653,6 +662,23 @@ function preencherPerfil(vendedor, produtos) {
   }
 
   const notaReal = avaliacaoDaLoja.total ? Number(avaliacaoDaLoja.media) : 0;
+  const seloReputacao = $('lojaSeloReputacao');
+  if (seloReputacao) {
+    const pontuacao = Number(reputacaoDaLoja?.pontuacao);
+    const disponivel = Number.isFinite(pontuacao) && reputacaoDaLoja?.em_avaliacao !== true;
+    seloReputacao.hidden = !disponivel;
+    if (disponivel) {
+      seloReputacao.textContent = reputacaoDaLoja.selo
+        ? `${reputacaoDaLoja.selo} · ${pontuacao.toFixed(0)}/100`
+        : `Reputação ${pontuacao.toFixed(0)}/100`;
+      const cores = { verde: ['#d8f6e9', '#075946'], amarelo: ['#fff2c2', '#725400'], laranja: ['#ffe1c4', '#7a3500'], vermelho: ['#ffd8d8', '#7a1f24'] };
+      const [fundo, textoCor] = cores[reputacaoDaLoja.cor] || ['#e9eeee', '#40534c'];
+      seloReputacao.style.background = fundo;
+      seloReputacao.style.color = textoCor;
+      seloReputacao.style.borderColor = fundo;
+      seloReputacao.title = reputacaoDaLoja.sugestao || 'Indicador calculado com dados verificados da loja.';
+    }
+  }
   texto('notaLoja', avaliacaoDaLoja.total ? `${notaReal.toLocaleString('pt-AO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ★` : '—');
   texto('notaLojaHero', avaliacaoDaLoja.total ? `${notaReal.toLocaleString('pt-AO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ★` : '—');
   $('avaliacoesLoja')?.classList.toggle('loja-avaliacoes-vazias', !avaliacaoDaLoja.total);

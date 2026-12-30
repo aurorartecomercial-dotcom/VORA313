@@ -100,6 +100,8 @@
             <ul id="menuCategorias">
                 <li><a href="index.html">Início</a></li>
                 <li><a href="perfil.html">👤 Minha Conta</a></li>
+                <li><a href="afiliados.html">🤝 Programa de afiliados</a></li>
+                <li><a href="assinatura-frete.html">🚚 Simular assinatura de entregas</a></li>
                 <li><a href="meus-pedidos.html">📦 Meus pedidos</a></li>
                 <li><a href="sobre.html">Contactos</a></li>
                 <li><a href="https://wa.me/244933677628" target="_blank" rel="noopener noreferrer">💬 Siga-nos no WhatsApp</a></li>
@@ -229,6 +231,11 @@
                 </div>
             </div>
         </div>
+
+        <section id="secaoAdsPatrocinados" class="vora-home-section vora-home-product-section" aria-labelledby="tituloAdsPatrocinados" hidden>
+            <div class="vora-home-section-head"><div><span class="vora-home-kicker">PUBLICIDADE IDENTIFICADA</span><h2 id="tituloAdsPatrocinados">📣 Ofertas patrocinadas</h2><p>Campanhas em modo CPC simulado. Não existe cobrança de anúncios nesta versão.</p></div></div>
+            <div id="anunciosPatrocinadosGrid" class="vora-sponsored-grid" aria-live="polite"></div>
+        </section>
 
         <section class="vora-home-section vora-home-product-section" aria-labelledby="tituloOfertasReais">
             <div class="vora-home-section-head">
@@ -400,27 +407,22 @@
             </div>
             <small style="display:block; margin-top:4px; color:#888; font-size:12px;">Clique em GPS para preencher automaticamente sua localização.</small>
 
-            <label for="selectBairro" style="margin-top:14px;">Bairro *</label>
-            <select id="selectBairro" style="width:100%; padding:10px; border-radius:12px; margin-top:4px;">
-                <option value="">Selecione...</option>
-                <option value="Luanda Centro">Luanda Centro (1.000 Kz)</option>
-                <option value="Ingombota">Ingombota (1.000 Kz)</option>
-                <option value="Maianga">Maianga (1.200 Kz)</option>
-                <option value="Rangel">Rangel (1.500 Kz)</option>
-                <option value="Cazenga">Cazenga (2.000 Kz)</option>
-                <option value="Viana">Viana (3.500 Kz)</option>
-                <option value="Talatona">Talatona (4.000 Kz)</option>
-                <option value="Kilamba">Kilamba (4.500 Kz)</option>
-                <option value="Benfica">Benfica (3.000 Kz)</option>
-                <option value="Ondjiva (Cunene)">Ondjiva (Cunene) (1.500 Kz)</option>
-                <option value="Cuanhama (Ondjiva)">Cuanhama (Ondjiva) (1.500 Kz)</option>
-                <option value="Ombadja (Xangongo)">Ombadja (Xangongo) (2.500 Kz)</option>
-                <option value="Cuvelai (Cunene)">Cuvelai (Cunene) (2.500 Kz)</option>
-                <option value="Namacunde (Santa Clara)">Namacunde (Santa Clara) (2.000 Kz)</option>
-                <option value="Curoca (Cunene)">Curoca (Cunene) (3.500 Kz)</option>
-                <option value="Cahama (Cunene)">Cahama (Cunene) (3.000 Kz)</option>
-                <option value="Outro (Cunene)">Outro (Cunene) (4.000 Kz)</option>
+            <label for="selectProvincia" style="margin-top:14px;">Província de entrega *</label>
+            <select id="selectProvincia" style="width:100%; padding:10px; border-radius:12px; margin-top:4px;">
+                <option value="">Selecione...</option><option value="Luanda">Luanda</option><option value="Cunene">Cunene</option>
             </select>
+            <label for="selectMunicipio" style="margin-top:10px;">Município *</label>
+            <select id="selectMunicipio" style="width:100%; padding:10px; border-radius:12px; margin-top:4px;" disabled>
+                <option value="">Seleccione primeiro a província</option>
+            </select>
+            <input id="selectBairro" type="hidden" value="">
+            <label for="selectModalidadeEnvio" style="margin-top:10px;">Modalidade de entrega</label>
+            <select id="selectModalidadeEnvio" style="width:100%; padding:10px; border-radius:12px; margin-top:4px;">
+                <option value="padrao">Envio Padrão · tarifa da zona</option>
+                <option value="flex" disabled>Flex · entrega no mesmo dia (simulação)</option>
+                <option value="full" disabled>Full · indisponível nesta fase</option>
+            </select>
+            <small style="display:block; margin-top:4px; color:#888; font-size:12px;">As opções e prazos dependem da zona. Flex está em modo de demonstração; Full será activado quando existir um centro logístico configurado.</small>
 
             <label for="inputObservacao" style="margin-top:10px;">Observação (opcional)</label>
             <textarea id="inputObservacao" style="width:100%; padding:10px; border-radius:12px; margin-top:4px;" placeholder="Ex: gravar nome, cor, etc."></textarea>
@@ -429,25 +431,37 @@
         </div>
     </div>
 
-    <!-- PAGAMENTO MANUAL: nunca confirma pagamento pelo navegador. -->
+    <!-- Pagamento manual ou tentativa sandbox; confirmação ocorre no servidor. -->
     <div id="modalPagamento" role="dialog" aria-modal="true" aria-labelledby="tituloPagamentoManual" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); backdrop-filter:blur(6px); z-index:10000; align-items:center; justify-content:center; padding:20px;">
         <div style="background:#fff; max-width:480px; width:100%; max-height:calc(100vh - 40px); overflow:auto; padding:28px; border-radius:20px; box-shadow:0 20px 60px rgba(0,0,0,0.3); text-align:center; position:relative;">
-            <h2 id="tituloPagamentoManual" style="color:var(--cor-esmeralda); margin-bottom:8px;">🧾 Fatura proforma e pagamento manual</h2>
-            <p style="color:#666; font-size:14px; margin:0 0 14px;">O pedido foi registado. Guarde a fatura proforma e envie o pedido no WhatsApp para receber as instruções de pagamento.</p>
+            <h2 id="tituloPagamentoManual" style="color:var(--cor-esmeralda); margin-bottom:8px;">🧾 Fatura proforma e pagamento</h2>
+            <p style="color:#666; font-size:14px; margin:0 0 14px;">Escolha transferência manual ou experimente os métodos sandbox. As opções sandbox não debitam dinheiro real.</p>
 
-            <div aria-label="Métodos de pagamento" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin:0 0 14px; text-align:left;">
+            <div aria-label="Métodos de pagamento" style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin:0 0 14px; text-align:left;">
                 <button type="button" data-metodo-pagamento="transferencia_manual" aria-pressed="true" style="border:2px solid var(--cor-esmeralda); background:#eaf7f2; color:var(--cor-esmeralda); border-radius:12px; padding:10px 8px; font-weight:700; cursor:pointer; font-size:12px; line-height:1.25;">🏦 Transferência<br><span style="font-weight:500; font-size:10px;">com comprovativo</span></button>
-                <button type="button" disabled title="Será ativado quando o gateway bancário estiver contratado" style="border:2px solid #e4e8e6; background:#f6f7f7; color:#8a9691; border-radius:12px; padding:10px 8px; font-weight:700; cursor:not-allowed; font-size:12px; line-height:1.25;">📱 Multicaixa Express<br><span style="font-weight:500; font-size:10px;">em ativação</span></button>
-                <button type="button" disabled title="Visa e cartões BAI, BFA e BIC serão ativados após contrato do gateway" style="border:2px solid #e4e8e6; background:#f6f7f7; color:#8a9691; border-radius:12px; padding:10px 8px; font-weight:700; cursor:not-allowed; font-size:12px; line-height:1.25;">💳 Visa / bancos<br><span style="font-weight:500; font-size:10px;">BAI · BFA · BIC — em ativação</span></button>
+                <button type="button" data-metodo-pagamento="multicaixa_express" aria-pressed="false" style="border:2px solid #e4e8e6; background:#fff; color:#3d4b47; border-radius:12px; padding:10px 8px; font-weight:700; cursor:pointer; font-size:12px; line-height:1.25;">📱 Multicaixa Express<br><span style="font-weight:500; font-size:10px;">sandbox · sem débito</span></button>
+                <button type="button" data-metodo-pagamento="multicaixa_referencia" aria-pressed="false" style="border:2px solid #e4e8e6; background:#fff; color:#3d4b47; border-radius:12px; padding:10px 8px; font-weight:700; cursor:pointer; font-size:12px; line-height:1.25;">🔢 Referência Multicaixa<br><span style="font-weight:500; font-size:10px;">sandbox · sem débito</span></button>
+                <button type="button" data-metodo-pagamento="cartao" aria-pressed="false" style="border:2px solid #e4e8e6; background:#fff; color:#3d4b47; border-radius:12px; padding:10px 8px; font-weight:700; cursor:pointer; font-size:12px; line-height:1.25;">💳 Cartão / banco<br><span style="font-weight:500; font-size:10px;">BAI · BFA · BIC · Visa · sandbox</span></button>
+            </div>
+            <div id="pagOpcoesCartao" style="display:none; margin:0 0 12px; text-align:left;">
+                <label for="pagBanco" style="font-size:12px; font-weight:700;">Banco ou rede</label>
+                <select id="pagBanco" style="width:100%; padding:9px; border-radius:9px; margin-top:4px;">
+                    <option value="bai">BAI</option><option value="bfa">BFA</option><option value="bic">BIC</option><option value="visa">Visa</option>
+                </select>
+                <label for="pagParcelas" style="display:block; margin-top:9px; font-size:12px; font-weight:700;">Parcelas (simulação)</label>
+                <select id="pagParcelas" style="width:100%; padding:9px; border-radius:9px; margin-top:4px;">
+                    <option value="1">1 parcela</option><option value="3">3 parcelas</option><option value="6">6 parcelas</option>
+                </select>
+                <small id="pagEstimativaParcelas" style="display:block; color:#68756f; margin-top:5px;">Simulação informativa, sem crédito aprovado ou cobrança.</small>
             </div>
             <p id="pagMetodoEstado" role="status" style="margin:0 0 12px; padding:10px 12px; border-radius:10px; background:#f4faf7; color:#35665a; font-size:12px; text-align:left;">A fatura proforma não confirma pagamento. A VORA só processa o pedido depois de confirmar o valor recebido.</p>
             
             <div style="background:#f4f4f4; padding:16px; border-radius:12px; margin:16px 0; text-align:left; border:1px dashed var(--cor-ouro);">
-                <p style="margin:4px 0; font-size:13px;"><strong>Forma de pagamento:</strong> transferência manual, confirmada pela VORA.</p>
-                <p style="margin:4px 0; font-size:13px;"><strong>Dados bancários:</strong> serão enviados pela equipa no WhatsApp para garantir que estão atualizados.</p>
+                <p id="pagInfoManual" style="margin:4px 0; font-size:13px;"><strong>Forma de pagamento:</strong> transferência manual, confirmada pela VORA. Os dados bancários serão enviados pela equipa no WhatsApp.</p>
                 <p style="margin:4px 0; font-size:13px;"><strong>Subtotal Produtos:</strong> <span id="pagProdutos" style="font-weight:bold;">0 Kz</span></p>
                 <p style="margin:4px 0; font-size:13px; display:none;" id="linhaDesconto"><strong>Desconto:</strong> <span id="pagDesconto" style="color:#E74C3C; font-weight:bold;">0 Kz</span></p>
                 <p style="margin:4px 0; font-size:13px;"><strong>Frete:</strong> <span id="pagFrete" style="font-weight:bold;">0 Kz</span></p>
+                <p style="margin:4px 0; font-size:13px;"><strong>Entrega:</strong> <span id="pagModalidadeEnvio">Envio Padrão</span></p>
                 <p style="margin:4px 0; font-size:13px;"><strong>Valor Total:</strong> <span id="pagValor" style="color:var(--cor-esmeralda); font-weight:bold;">0 Kz</span></p>
                 <p style="margin:4px 0; font-size:13px;"><strong>Referência:</strong> <span id="pagRef" style="background:#222; color:#fff; padding:2px 8px; border-radius:4px; font-family:monospace;">PAY-2026-0000</span></p>
             </div>
@@ -576,7 +590,7 @@
             <div class="rodape-coluna">
                 <h4>Contacto</h4>
                 <p>📞 +244 933 677 628</p>
-                <p>✉️ vora313e@gmail.com</p>
+                <p>✉️ contacto@aurorarte.ao</p>
                 <p>📍 Luanda, Angola</p>
             </div>
         </div>
@@ -613,7 +627,7 @@
 
     <!-- SCRIPTS PRINCIPAIS -->
     <script type="module" src="js/app.js?v=55-conversao-e-fotos"></script>
-    <script type="module" src="js/homepage.js?v=9-conversao-e-fotos"></script>
+    <script type="module" src="js/homepage.js?v=10-ads-cpc"></script>
 
     <!-- SERVICE WORKER -->
     <script>
