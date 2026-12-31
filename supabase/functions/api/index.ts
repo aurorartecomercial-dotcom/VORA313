@@ -905,8 +905,9 @@ async function criarCampanhaAds(req: Request, input: any) {
   const cpc = Number(input?.cpcOfertaAoa);
   if (!Number.isFinite(orcamento) || orcamento < 1000 || orcamento > 5000000) err('O orçamento diário deve ficar entre 1.000 e 5.000.000 Kz.');
   if (!Number.isFinite(cpc) || cpc < 50 || cpc > 100000 || cpc > orcamento) err('A oferta CPC deve ficar entre 50 Kz e o orçamento diário.');
-  const { data: produto, error: produtoErro } = await db.from('produtos')
-    .select('id,vendedor_id,ativo,status_aprovacao').eq('id', produtoId).maybeSingle();
+  const userDb = dbDoUtilizador(req);
+  const { data: produto, error: produtoErro } = await userDb.from('produtos')
+    .select('id,vendedor_id,ativo,status_aprovacao').eq('id', produtoId).eq('vendedor_id', user.id).maybeSingle();
   if (produtoErro) throw produtoErro;
   if (!produto || produto.vendedor_id !== user.id) err('Produto não pertence à sua loja.', 'permission_denied');
   if (produto.ativo !== true || produto.status_aprovacao !== 'aprovado') err('Só é possível promover produtos publicados.', 'failed_precondition');
@@ -958,8 +959,9 @@ async function atualizarCampanhaAds(req: Request, input: any) {
   if (leituraErro) throw leituraErro;
   if (!campanha || campanha.vendedor_id !== user.id) err('Campanha não encontrada ou sem permissão.', 'permission_denied');
   if (estado === 'ativa') {
-    const { data: produto, error: produtoErro } = await db.from('produtos').select('ativo,status_aprovacao')
-      .eq('id', campanha.produto_id).maybeSingle();
+    const userDb = dbDoUtilizador(req);
+    const { data: produto, error: produtoErro } = await userDb.from('produtos').select('ativo,status_aprovacao')
+      .eq('id', campanha.produto_id).eq('vendedor_id', user.id).maybeSingle();
     if (produtoErro) throw produtoErro;
     if (!produto || produto.ativo !== true || produto.status_aprovacao !== 'aprovado') err('Só é possível activar campanha de produto publicado.', 'failed_precondition');
   }
