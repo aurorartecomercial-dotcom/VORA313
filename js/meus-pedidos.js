@@ -1,7 +1,7 @@
 import { auth, functions } from './config.js';
 import { httpsCallable } from './supabase-compat.js';
 import { escapeHTML, formatarMoeda } from './utils.js';
-import { gerarFaturaHTML } from './carrinho.js?v=13-zonas-provinciais';
+import { gerarFaturaHTML } from './carrinho.js?v=14-fatura-sem-popup';
 import { adicionarAvaliacao, consultarElegibilidadeAvaliacao } from './avaliacoes.js';
 
 const ETAPAS_TIMELINE = [

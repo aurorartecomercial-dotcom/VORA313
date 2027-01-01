@@ -1,1 +1,9 @@
-Extraia e substitua loja.html e loja-editorial.css na pasta raiz do site. Publique estes dois ficheiros pelo GitHub Pages. O desktop mantém o layout dividido; em ecrãs até 900 px a secção empilha e mostra a imagem inteira em proporção 4:3.
+VORA 313 — factura com fallback para Chrome e Edge
+
+A alteração tenta abrir a factura proforma em nova janela e, quando o navegador bloqueia pop-ups, apresenta a factura no separador actual. O botão Voltar / fechar regressa ao checkout nessa alternativa.
+
+1. Extraia o conteúdo do ZIP na raiz do projecto aurora-comercial e substitua os ficheiros.
+2. Publique os ficheiros estáticos no GitHub Pages.
+3. No Chrome ou Edge, actualize o site com Ctrl + F5 e teste novamente.
+
+Não é preciso alterar Supabase, SQL ou publicar a Edge Function.

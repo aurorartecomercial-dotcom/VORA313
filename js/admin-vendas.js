@@ -4,7 +4,7 @@ import { getIdTokenResult, signInWithEmailAndPassword, signOut } from './supabas
 import { httpsCallable } from './supabase-compat.js';
 import { extrairValorNumerico, escapeHTML, IMAGEM_FALLBACK, urlSegura } from './utils.js';
 import { exportarBackupCompleto } from './fase4.js'; // ✅ Fase 4
-import { gerarFaturaHTML } from './carrinho.js';
+import { gerarFaturaHTML } from './carrinho.js?v=14-fatura-sem-popup';
 
 if (!document.getElementById('loginVendas') || !document.getElementById('conteudoVendas')) {
     console.warn('admin-vendas.js carregado em página incorreta. Abortando execução.');

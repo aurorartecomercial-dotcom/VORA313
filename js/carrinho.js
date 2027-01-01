@@ -805,7 +805,7 @@ export function gerarFaturaHTML(pedido) {
   :root{--verde:#005a4c;--verde-escuro:#003d34;--ouro:#d4af37;--cinza:#667085;--linha:#e4e9e7;--fundo:#f4f8f6}
   *{box-sizing:border-box} body{margin:0;background:var(--fundo);color:#172b25;font-family:Arial,"Helvetica Neue",sans-serif;font-size:13px;line-height:1.45}.toolbar{max-width:210mm;margin:18px auto 10px;display:flex;justify-content:flex-end;gap:8px}.toolbar button{border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer}.btn-print{background:var(--verde);color:#fff}.btn-close{background:#fff;color:#46544f;border:1px solid var(--linha)!important}.invoice{width:210mm;min-height:297mm;margin:0 auto 24px;background:#fff;padding:18mm 16mm 16mm;box-shadow:0 10px 28px rgba(24,52,44,.12)}.topo{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding-bottom:18px;border-bottom:3px solid var(--ouro)}.marca{display:flex;align-items:center;gap:11px}.marca-sinal{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#f7ce36,#d99f16);color:var(--verde-escuro);font-size:21px;font-weight:900}.marca-nome{font-size:25px;font-weight:900;letter-spacing:-1px;color:var(--verde)}.marca-nome span{color:var(--ouro)}.marca small{display:block;color:var(--cinza);font-size:10px;letter-spacing:.8px;text-transform:uppercase}.documento{text-align:right}.documento h1{margin:0;color:var(--verde);font-size:21px;letter-spacing:.3px}.documento p{margin:3px 0 0;color:var(--cinza);font-size:11px}.selo{display:inline-block;margin-top:8px;padding:5px 9px;border-radius:999px;background:${pago ? '#e3f7ee' : '#fff7da'};color:${pago ? '#087f5b' : '#8b6900'};font-size:10px;font-weight:800;letter-spacing:.4px}.referencias{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}.referencia{border:1px solid var(--linha);border-radius:9px;padding:10px;background:#fbfdfc}.referencia span,.bloco-titulo{display:block;color:var(--cinza);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.55px}.referencia strong{display:block;margin-top:3px;color:var(--verde-escuro);font-size:12px;word-break:break-word}.dados{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0 20px}.bloco{border:1px solid var(--linha);border-radius:10px;padding:13px}.bloco-titulo{margin-bottom:6px;color:var(--verde)}.bloco p{margin:2px 0}.bloco p strong{font-size:14px}.tabela-produtos{width:100%;border-collapse:collapse;margin:8px 0 16px}.tabela-produtos th{padding:10px 8px;background:var(--verde);color:#fff;font-size:10px;letter-spacing:.45px;text-align:left;text-transform:uppercase}.tabela-produtos th.valor,.tabela-produtos td.valor{text-align:right}.tabela-produtos th.centro,.tabela-produtos td.centro{text-align:center}.tabela-produtos td{padding:11px 8px;border-bottom:1px solid var(--linha);vertical-align:top}.tabela-produtos small{display:block;margin-top:2px;color:var(--cinza);font-size:10px}.linha-numero{color:var(--cinza);width:28px}.rodape-total{display:flex;justify-content:flex-end;margin-top:8px}.totais{width:270px}.total-row{display:flex;justify-content:space-between;gap:15px;padding:6px 0;color:#4b5b56}.total-row.desconto{color:#b42318}.total-final{margin-top:4px;padding:11px 12px!important;border-radius:8px;background:var(--verde);color:#fff;font-size:16px}.pagamento{margin-top:26px;padding:13px 14px;border-radius:10px;background:#f7faf8;border-left:4px solid var(--ouro)}.pagamento h2{margin:0 0 5px;color:var(--verde);font-size:13px}.pagamento p{margin:0;color:#52615c}.rodape{position:relative;margin-top:34px;padding-top:13px;border-top:1px solid var(--linha);display:flex;justify-content:space-between;gap:16px;color:var(--cinza);font-size:10px}.rodape strong{color:var(--verde)}@page{size:A4;margin:0}@media print{body{background:#fff}.toolbar{display:none}.invoice{width:210mm;min-height:297mm;margin:0;box-shadow:none}}@media(max-width:720px){.toolbar{margin:10px}.invoice{width:100%;min-height:0;padding:22px 16px;margin:0}.topo,.dados{display:block}.documento{text-align:left;margin-top:14px}.referencias{grid-template-columns:1fr}.dados .bloco+.bloco{margin-top:12px}.tabela-produtos{font-size:11px}.tabela-produtos th:nth-child(1),.tabela-produtos td:nth-child(1){display:none}.tabela-produtos th,.tabela-produtos td{padding:8px 4px}.rodape-total{justify-content:stretch}.totais{width:100%}.rodape{display:block}.rodape div+div{margin-top:5px}}
 </style></head><body>
-<div class="toolbar"><button class="btn-close" onclick="window.close()">Fechar</button><button class="btn-print" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button></div>
+<div class="toolbar"><button class="btn-close" onclick="if(location.hash==='#vora-fallback'){history.back()}else{window.close()}">Voltar / fechar</button><button class="btn-print" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button></div>
 <main class="invoice"><header class="topo"><div class="marca"><div class="marca-sinal">◔</div><div><div class="marca-nome">VORA <span>313</span></div><small>Marketplace angolano</small></div></div><div class="documento"><h1>${tipoDocumento}</h1><p>Emitida em ${escapeHTML(dataEmissao)}</p><span class="selo">${estadoDocumento}</span></div></header>
 <section class="referencias"><div class="referencia"><span>Número do documento</span><strong>${escapeHTML(pedido.numeroFatura || '—')}</strong></div><div class="referencia"><span>${tituloReferenciaPedido}</span><strong>${escapeHTML(pedido.codigoRastreio || '—')}</strong></div><div class="referencia"><span>Vencimento</span><strong>${pedido.expiraEm ? escapeHTML(new Date(pedido.expiraEm).toLocaleString('pt-AO', { dateStyle: 'medium', timeStyle: 'short' })) : '—'}</strong></div></section>
 <section class="dados"><div class="bloco"><span class="bloco-titulo">Emitente</span><p><strong>VORA 313</strong></p><p>Marketplace · Luanda, Angola</p><p>NIF: 5000048151</p><p>Atendimento: +244 933 677 628</p></div><div class="bloco"><span class="bloco-titulo">Cliente e entrega</span><p><strong>${escapeHTML(cliente.nome || 'Cliente')}</strong></p><p>Tel.: ${escapeHTML(cliente.telefone || '—')} · NIF: ${escapeHTML(cliente.nif || '—')}</p><p>${escapeHTML(morada)}</p></div></section>
@@ -818,9 +818,28 @@ export function gerarFaturaHTML(pedido) {
   // documento em branco. O conteúdo é estático e removemos o opener logo após
   // criar a janela para não expor a página do checkout.
   const janela = window.open('', '_blank');
-  if (!janela) return false;
-  janela.opener = null;
-  janela.document.write(html);
-  janela.document.close();
-  return true;
+  if (janela) {
+    try {
+      janela.opener = null;
+      janela.document.open();
+      janela.document.write(html);
+      janela.document.close();
+      return true;
+    } catch (erro) {
+      console.warn('A janela da fatura não pôde ser preparada; será usado o separador actual.', erro);
+      try { janela.close(); } catch (_) {}
+    }
+  }
+
+  // Chrome, Edge e navegadores integrados podem bloquear a janela mesmo após
+  // um clique. O blob abre a mesma fatura no separador actual sem depender de
+  // permissões de pop-up; o botão Voltar regressa à página do checkout.
+  try {
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+    window.location.assign(`${url}#vora-fallback`);
+    return true;
+  } catch (erro) {
+    console.error('Não foi possível abrir a fatura proforma.', erro);
+    return false;
+  }
 }

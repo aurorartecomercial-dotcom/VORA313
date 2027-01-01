@@ -1,4 +1,4 @@
-import { initCarrinho, abrirSacola, adicionarProdutoCarrinho } from './carrinho.js?v=13-zonas-provinciais';
+import { initCarrinho, abrirSacola, adicionarProdutoCarrinho } from './carrinho.js?v=14-fatura-sem-popup';
 import { buscarCatalogo, obterProdutoPublico, obterVendedoresPublicos, renderizarGrade, criarCardProduto } from './catalogo.js?v=10-vitrines-rotativas';
 import { initMobileMenu } from './menu.js';
 import { debounce, extrairValorNumerico, mostrarToast, escapeHTML, imagemProdutoSegura, IMAGEM_FALLBACK } from './utils.js';
