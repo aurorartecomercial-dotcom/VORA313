@@ -1,4 +1,5 @@
 import { calcularFrete as calcularFreteTarifado, calcularPacote } from '../supabase/functions/_shared/logistica.mjs';
+import { ZONAS_ENTREGA_ADICIONAIS } from './zonas-entrega.js';
 
 const ZONAS = {
   luanda: ['Luanda', 'Luanda', 1000],
@@ -18,7 +19,11 @@ const ZONAS = {
   'namacunde (santa clara)': ['Cunene', 'Namacunde', 2000],
   'curoca (cunene)': ['Cunene', 'Curoca', 3500],
   'cahama (cunene)': ['Cunene', 'Cahama', 3000],
-  'outro (cunene)': ['Cunene', 'Outra zona', 4000]
+  'outro (cunene)': ['Cunene', 'Outra zona', 4000],
+  ...Object.fromEntries(ZONAS_ENTREGA_ADICIONAIS.map((zona) => [
+    zona.bairro.toLocaleLowerCase('pt-AO'),
+    [zona.provincia, zona.municipio, zona.taxaBaseAoa]
+  ]))
 };
 
 function zonaPorNome(nome) {

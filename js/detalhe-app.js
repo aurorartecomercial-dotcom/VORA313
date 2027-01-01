@@ -1,4 +1,4 @@
-import { initCarrinho, abrirSacola, adicionarProdutoCarrinho } from './carrinho.js?v=12-proforma-sem-sessao';
+import { initCarrinho, abrirSacola, adicionarProdutoCarrinho } from './carrinho.js?v=13-zonas-provinciais';
 import { obterProdutoPublico, buscarCatalogo, criarCardProduto } from './catalogo.js?v=8-desempenho';
 import { initMobileMenu } from './menu.js';
 import { adicionarAvaliacao, consultarElegibilidadeAvaliacao, obterAvaliacao, obterAvaliacoesRecentes } from './avaliacoes.js';

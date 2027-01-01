@@ -3,6 +3,7 @@ import { auth, CONFIG, functions } from './config.js';
 import { signInAnonymously } from './supabase-compat.js';
 import { httpsCallable } from './supabase-compat.js';
 import { obterCodigoAfiliado } from './afiliado-ref.mjs';
+import { ZONAS_ENTREGA_ADICIONAIS } from './zonas-entrega.js';
 
 let carrinho = [];
 let carrinhoCarregado = false;
@@ -38,7 +39,8 @@ const FRETES_PROFORMA = Object.freeze({
   'Ondjiva (Cunene)': 1500, 'Cuanhama (Ondjiva)': 1500,
   'Ombadja (Xangongo)': 2500, 'Cuvelai (Cunene)': 2500,
   'Namacunde (Santa Clara)': 2000, 'Curoca (Cunene)': 3500,
-  'Cahama (Cunene)': 3000, 'Outro (Cunene)': 4000
+  'Cahama (Cunene)': 3000, 'Outro (Cunene)': 4000,
+  ...Object.fromEntries(ZONAS_ENTREGA_ADICIONAIS.map((zona) => [zona.bairro, zona.taxaBaseAoa]))
 });
 const ZONAS_ENTREGA = [
   { provincia: 'Luanda', municipio: 'Luanda', bairro: 'Luanda Centro' },
@@ -56,7 +58,8 @@ const ZONAS_ENTREGA = [
   { provincia: 'Cunene', municipio: 'Namacunde', bairro: 'Namacunde (Santa Clara)' },
   { provincia: 'Cunene', municipio: 'Curoca', bairro: 'Curoca (Cunene)' },
   { provincia: 'Cunene', municipio: 'Cahama', bairro: 'Cahama (Cunene)' },
-  { provincia: 'Cunene', municipio: 'Outra zona', bairro: 'Outro (Cunene)' }
+  { provincia: 'Cunene', municipio: 'Outra zona', bairro: 'Outro (Cunene)' },
+  ...ZONAS_ENTREGA_ADICIONAIS
 ];
 
 function normalizarVariacaoCarrinho(variacao) {
@@ -122,6 +125,7 @@ export function initCarrinho() {
   selectModalidadeEnvio = document.getElementById('selectModalidadeEnvio');
   inputObservacao = document.getElementById('inputObservacao');
   btnSalvarCliente = document.getElementById('btnSalvarCliente');
+  adicionarOpcoesZonasLegadas();
 
   if (!listaProdutosHTML || !totalHTML || !badgeContador || !sidebar || !overlay) return false;
 
@@ -186,7 +190,9 @@ export function initCarrinho() {
 
 function atualizarMunicipiosEntrega() {
   if (!selectMunicipio || !selectProvincia) return;
-  const zonas = ZONAS_ENTREGA.filter((zona) => zona.provincia === selectProvincia.value);
+  const zonas = [...new Map(ZONAS_ENTREGA
+    .filter((zona) => zona.provincia === selectProvincia.value)
+    .map((zona) => [zona.municipio, zona])).values()];
   selectMunicipio.replaceChildren();
   const inicial = document.createElement('option');
   inicial.value = '';
@@ -201,6 +207,18 @@ function atualizarMunicipiosEntrega() {
   selectMunicipio.disabled = !zonas.length;
   selectBairro.value = '';
   atualizarZonaSelecionada();
+}
+
+function adicionarOpcoesZonasLegadas() {
+  if (!selectBairro || selectBairro.tagName !== 'SELECT' || selectProvincia || selectMunicipio) return;
+  const existentes = new Set([...selectBairro.options].map((opcao) => opcao.value));
+  for (const zona of ZONAS_ENTREGA_ADICIONAIS) {
+    if (existentes.has(zona.bairro)) continue;
+    const opcao = document.createElement('option');
+    opcao.value = zona.bairro;
+    opcao.textContent = `${zona.municipio} (${zona.provincia}) (${zona.taxaBaseAoa.toLocaleString('pt-AO')} Kz)`;
+    selectBairro.append(opcao);
+  }
 }
 
 function atualizarZonaSelecionada() {
