@@ -3138,7 +3138,7 @@ body.modo-escuro .detalhe-visualizacoes{border-color:#385c51;background:#192b26;
 .vora-home-section{max-width:1280px;margin:28px auto 0!important}
 .vora-home-section-head{display:flex;align-items:end;justify-content:space-between;gap:18px;margin-bottom:14px}
 .vora-home-section-head h2{margin:0;color:#123d33;font-size:28px;letter-spacing:-.04em}.vora-home-section-head p{margin:4px 0 0;color:#718079;font-size:12px;line-height:1.5}.vora-home-section-head>a{color:#005a4c;font-weight:900;font-size:12px;text-decoration:none;white-space:nowrap}.vora-home-section-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}.vora-home-section-actions>a{color:#005a4c;font-weight:900;font-size:12px;text-decoration:none;white-space:nowrap}.vora-home-rotate-btn{appearance:none;border:1px solid #0c7762;background:#fff;color:#005a4c;border-radius:999px;padding:9px 14px;font:inherit;font-size:12px;font-weight:900;cursor:pointer;box-shadow:0 5px 14px rgba(0,61,50,.08);transition:transform .18s,background .18s,color .18s,box-shadow .18s}.vora-home-rotate-btn:hover,.vora-home-rotate-btn:focus-visible{background:#005a4c;color:#fff;transform:translateY(-1px);box-shadow:0 8px 18px rgba(0,61,50,.16)}.vora-home-rotate-btn:focus-visible{outline:3px solid rgba(212,175,55,.45);outline-offset:2px}.vora-home-rotate-btn:disabled{opacity:.5;cursor:default;transform:none}
-.vora-home-category-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}.vora-home-category-card{display:flex;flex-direction:column;align-items:flex-start;min-height:128px;padding:16px;text-decoration:none;background:#fff;border:1px solid #e0eae5;border-radius:16px;box-shadow:0 5px 18px rgba(0,61,50,.05);transition:transform .2s,box-shadow .2s,border-color .2s}.vora-home-category-card:hover{transform:translateY(-3px);border-color:#c8ddd4;box-shadow:0 12px 24px rgba(0,61,50,.09)}.vora-home-category-icon{font-size:28px;margin-bottom:auto}.vora-home-category-card strong{font-size:13px;color:#173d33;line-height:1.25}.vora-home-category-card small{font-size:9px;color:#7a8782;margin-top:5px}
+.vora-home-category-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}.vora-home-category-card{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;min-height:128px;padding:16px;text-decoration:none;color:#fff;background:#123d33;border:1px solid rgba(255,255,255,.2);border-radius:16px;box-shadow:0 5px 18px rgba(0,61,50,.1);transition:transform .2s,box-shadow .2s,border-color .2s}.vora-home-category-card::before{position:absolute;inset:0;z-index:0;content:"";background:linear-gradient(180deg,rgba(3,28,23,.04) 5%,rgba(3,28,23,.24) 42%,rgba(3,28,23,.88) 100%);pointer-events:none}.vora-home-category-photo{position:absolute;inset:0;z-index:-1;width:100%;height:100%;object-fit:cover;object-position:center;transition:transform .35s ease}.vora-home-category-card:hover{transform:translateY(-3px);border-color:rgba(255,255,255,.6);box-shadow:0 12px 24px rgba(0,61,50,.2)}.vora-home-category-card:hover .vora-home-category-photo{transform:scale(1.055)}.vora-home-category-card strong,.vora-home-category-card small{position:relative;z-index:1;text-shadow:0 1px 4px rgba(0,0,0,.45)}.vora-home-category-card strong{font-size:13px;color:#fff;line-height:1.25}.vora-home-category-card small{font-size:9px;color:rgba(255,255,255,.86);margin-top:5px}
 .vora-home-product-section{padding:18px 0}.vora-home-product-rail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.vora-home-product-rail .produto-card{min-width:0}
 .vora-home-state{min-height:110px;grid-column:1/-1;display:flex;align-items:center;justify-content:center;padding:25px;border:1px dashed #cfded8;border-radius:14px;background:#fbfdfc;color:#718079;font-size:12px;text-align:center}.vora-home-state.erro{color:#9a3b30;background:#fff8f6;border-color:#e9c8c1}
 .vora-home-two-columns{max-width:1280px;margin:30px auto 0;display:grid;grid-template-columns:1fr 1fr;gap:14px}.vora-home-benefit-card{padding:28px;border-radius:20px;border:1px solid #dfe9e4;background:#fff;box-shadow:0 8px 24px rgba(0,61,50,.055)}.vora-home-benefit-card.seller{background:linear-gradient(135deg,#eef8f4,#fff)}.vora-home-card-icon{font-size:30px;display:block;margin-bottom:10px}.vora-home-benefit-card h2{font-size:25px;color:#123d33;letter-spacing:-.035em;margin:3px 0 8px}.vora-home-benefit-card p{font-size:13px;line-height:1.6;color:#64736e;margin:0}.vora-home-benefit-card ul{padding-left:18px;margin:15px 0;color:#4e615b;font-size:12px;line-height:1.8}.vora-home-text-link{font-weight:900;color:#005a4c;text-decoration:none;font-size:12px}
@@ -3156,6 +3156,49 @@ body.modo-escuro .detalhe-visualizacoes{border-color:#385c51;background:#192b26;
 .loja-info-extra #lojaEntrada{font-weight:700}
 .loja-hero-publico:has(#lojaEstadoSelo) .loja-selo{white-space:nowrap}
 @media(max-width:650px){.loja-info-extra #lojaEntrada{display:inline-block;max-width:48vw;overflow:hidden;text-overflow:ellipsis}}
+
+/* Categorias da página inicial: mais compactas em tablets e telemóveis. */
+@media (min-width: 701px) and (max-width: 1000px) {
+  .vora-home-category-card {
+    box-sizing: border-box;
+    min-height: 108px;
+    padding: 12px;
+    border-radius: 13px;
+  }
+  .vora-home-category-card strong { font-size: 12px; }
+}
+
+@media (max-width: 700px) {
+  #secao-categorias { margin-top: 20px !important; }
+  #secao-categorias .vora-home-section-head p { display: none; }
+  .vora-home-category-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .vora-home-category-card {
+    box-sizing: border-box;
+    min-height: 86px;
+    padding: 9px;
+    border-radius: 12px;
+  }
+  .vora-home-category-card:hover { transform: none; }
+  .vora-home-category-card:hover .vora-home-category-photo { transform: none; }
+  .vora-home-category-card::before { background: linear-gradient(180deg,rgba(3,28,23,.08),rgba(3,28,23,.38) 38%,rgba(3,28,23,.92)); }
+  .vora-home-category-card strong {
+    position: relative;
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 1.2;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .vora-home-category-card small { display: none; }
+  .vora-home-category-card:focus-visible {
+    outline: 3px solid rgba(212, 175, 55, .65);
+    outline-offset: 2px;
+  }
+}
 
 /* Favoritos reais — ações fora dos cartões de produto */
 .detalhe-btn-favorito {
@@ -3468,48 +3511,3 @@ body.modo-escuro .detalhe-visualizacoes{border-color:#385c51;background:#192b26;
 @media(max-width:600px){.detalhe-ofertas-comparadas{padding:13px;border-radius:14px}.detalhe-ofertas-grid{grid-template-columns:1fr 1fr;gap:7px}.detalhe-oferta-card{padding:9px;gap:6px}.detalhe-oferta-card>div{display:grid}.detalhe-oferta-preco{font-size:16px}.detalhe-oferta-card small{font-size:10px}}
 .vora-sponsored-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}.vora-sponsored-card{min-width:0}.vora-sponsored-card>a{height:100%;box-sizing:border-box;display:grid;align-content:start;gap:6px;padding:10px;background:#fff;border:1px solid #e3e9e6;border-radius:14px;color:#173f35;text-decoration:none;box-shadow:0 5px 18px rgba(0,61,50,.06)}.vora-sponsored-card img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:10px;background:#f3f5f4}.vora-sponsored-card strong{font-size:14px;line-height:1.35}.vora-sponsored-card small{color:#63766d;font-size:11px}.vora-sponsored-card b{color:#075946;font-size:17px}.vora-sponsored-label{width:max-content;max-width:100%;padding:4px 7px;border-radius:999px;background:#fff2c2;color:#6d5200;font-size:9px;font-weight:800}.vora-sponsored-cta{margin-top:3px;text-align:center;padding:8px;border-radius:9px;background:#075946;color:#fff;font-size:12px;font-weight:800}
 @media(max-width:600px){.vora-sponsored-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.vora-sponsored-card>a{padding:8px}.vora-sponsored-card strong{font-size:12px}.vora-sponsored-card b{font-size:15px}}
-
-/* Categorias da página inicial: compactas em tablets e telemóveis */
-@media (min-width: 701px) and (max-width: 1000px) {
-  .vora-home-category-card {
-    box-sizing: border-box;
-    min-height: 96px;
-    padding: 12px;
-    border-radius: 13px;
-  }
-  .vora-home-category-icon { font-size: 23px; }
-  .vora-home-category-card strong { font-size: 12px; }
-}
-
-@media (max-width: 700px) {
-  #secao-categorias { margin-top: 20px !important; }
-  #secao-categorias .vora-home-section-head p { display: none; }
-  .vora-home-category-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .vora-home-category-card {
-    box-sizing: border-box;
-    min-height: 86px;
-    padding: 9px;
-    border-radius: 12px;
-  }
-  .vora-home-category-card:hover { transform: none; }
-  .vora-home-category-icon {
-    font-size: 21px;
-    margin-bottom: 7px;
-  }
-  .vora-home-category-card strong {
-    display: -webkit-box;
-    overflow: hidden;
-    font-size: 11px;
-    line-height: 1.2;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-  .vora-home-category-card small { display: none; }
-  .vora-home-category-card:focus-visible {
-    outline: 3px solid rgba(212, 175, 55, .65);
-    outline-offset: 2px;
-  }
-}
