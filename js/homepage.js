@@ -7,20 +7,20 @@ import { obterIdentificadorVisitante } from './metricas-acesso.js';
 const LIMITE_PRODUTOS_HOME = 8;
 const LIMITE_RECENTES_VARIAVEIS = 24;
 let produtosHomepagePromise = null;
-const IMAGENS_CATEGORIA_FALLBACK = {
-  eletronicos: 'assets/category-cards/category-eletronicos.jpg',
-  moda: 'assets/category-cards/category-moda.jpg',
-  beleza: 'assets/category-cards/category-beleza.jpg',
-  casa: 'assets/category-cards/category-casa.jpg',
-  games: 'assets/category-cards/category-games.jpg',
-  automotivo: 'assets/category-cards/category-mix.jpg',
-  'ferramentas-construcao': 'assets/category-cards/category-mix.jpg',
-  'livros-papelaria': 'assets/category-cards/category-mix.jpg',
-  'saude-bem-estar': 'assets/category-cards/category-beleza.jpg',
-  'jardim-exterior': 'assets/category-cards/category-casa.jpg',
-  'artesanato-festas': 'assets/category-cards/category-mix.jpg',
-  viagem: 'assets/category-cards/category-moda.jpg',
-  outros: 'assets/category-cards/category-mix.jpg'
+const IMAGENS_CATEGORIA = {
+  eletronicos: 'assets/category-cards/eletronicos.jpg',
+  moda: 'assets/category-cards/moda.jpg',
+  beleza: 'assets/category-cards/beleza.jpg',
+  casa: 'assets/category-cards/casa.jpg',
+  games: 'assets/category-cards/games.jpg',
+  automotivo: 'assets/category-cards/automotivo.jpg',
+  'ferramentas-construcao': 'assets/category-cards/ferramentas-construcao.jpg',
+  'livros-papelaria': 'assets/category-cards/livros-papelaria.jpg',
+  'saude-bem-estar': 'assets/category-cards/saude-bem-estar.jpg',
+  'jardim-exterior': 'assets/category-cards/jardim-exterior.jpg',
+  'artesanato-festas': 'assets/category-cards/artesanato-festas.jpg',
+  viagem: 'assets/category-cards/viagem.jpg',
+  outros: 'assets/category-cards/outros.jpg'
 };
 const vitrinesRotativas = {
   ofertas: {
@@ -226,28 +226,14 @@ function renderizarCategorias(produtos) {
   // As categorias são navegação, não dependem de uma resposta momentânea do
   // catálogo. Assim não desaparecem durante uma sincronização da vitrine.
   container.innerHTML = categorias.map((categoria) => {
-    const fallback = IMAGENS_CATEGORIA_FALLBACK[categoria.id] || IMAGENS_CATEGORIA_FALLBACK.outros;
-    const imagemProduto = produtos
-      .filter((produto) => correspondeCategoria(produto, categoria))
-      .map((produto) => imagemProdutoSegura(produto.imagens?.[0], ''))
-      .find(Boolean);
-    const imagem = imagemProduto || fallback;
+    const imagem = IMAGENS_CATEGORIA[categoria.id] || IMAGENS_CATEGORIA.outros;
     return `
       <a class="vora-home-category-card" href="categoria.html?cat=${encodeURIComponent(categoria.id)}" aria-label="Ver ${escapeHTML(categoria.label)}">
-        <img class="vora-home-category-photo" src="${escapeHTML(imagem)}" data-fallback="${escapeHTML(fallback)}" alt="" loading="lazy" decoding="async">
+        <img class="vora-home-category-photo" src="${escapeHTML(imagem)}" alt="" loading="lazy" decoding="async">
         <strong>${escapeHTML(categoria.label)}</strong>
         <small>${categoria.total > 0 ? `${categoria.total} ${categoria.total === 1 ? 'produto publicado' : 'produtos publicados'}` : 'Explorar categoria'}</small>
       </a>`;
   }).join('');
-
-  container.querySelectorAll('.vora-home-category-photo').forEach((imagem) => {
-    imagem.addEventListener('error', () => {
-      const fallback = imagem.dataset.fallback;
-      if (!fallback || imagem.dataset.fallbackAplicado === 'true') return;
-      imagem.dataset.fallbackAplicado = 'true';
-      imagem.src = fallback;
-    }, { once: true });
-  });
 }
 
 function renderizarNovos(produtos) {

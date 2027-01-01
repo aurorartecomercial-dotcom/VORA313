@@ -1,16 +1,31 @@
-VORA 313 — Categorias com fotografias
+VORA 313 — imagens fixas para categorias
 
-O pacote inclui os ficheiros completos necessários para os cartões de categoria da página inicial:
+Este pacote contém ficheiros completos e as 13 imagens que os cartões da página inicial usam:
 - index.html
 - style.css
 - js/homepage.js
 - assets/category-cards/*.jpg
 
-Aplicação:
-1. Faz uma cópia de segurança dos ficheiros atuais no teu projeto.
-2. Extrai este ZIP na pasta principal do projeto e aceita substituir index.html e style.css.
-3. Substitui também js/homepage.js e copia a pasta assets/category-cards para assets/.
-4. Publica as alterações pelo mesmo processo que já usas no GitHub Pages.
-5. Depois de publicar, atualiza a página com Ctrl+F5. No telemóvel, fecha e volta a abrir o site se ainda aparecer a versão guardada.
+As imagens ficam associadas a um ID fixo. O catálogo continua a atualizar a contagem de produtos, mas não escolhe nem roda as imagens.
 
-As categorias mantêm os mesmos links e a mesma contagem. Quando há produto publicado, a página tenta usar a imagem desse produto; se não houver uma imagem válida, usa uma fotografia local incluída neste pacote. O texto fica por cima da imagem com contraste e os cartões continuam compactos no telemóvel.
+Aplicação:
+1. Faz uma cópia de segurança dos ficheiros atuais.
+2. Extrai este ZIP na pasta principal do projeto e substitui index.html e style.css.
+3. Substitui js/homepage.js e copia a pasta assets/category-cards.
+4. Publica pelo processo habitual do GitHub Pages.
+5. Depois da publicação, faz Ctrl+F5. No telemóvel, fecha e volta a abrir o site se a versão antiga continuar guardada.
+
+Mapeamento:
+Eletrónicos & Tecnologia → eletronicos.jpg
+Games & Consolas → games.jpg
+Moda & Calçado → moda.jpg
+Artesanato & Festas → artesanato-festas.jpg
+Automotivo → automotivo.jpg
+Beleza & Perfumaria → beleza.jpg
+Casa & Cozinha → casa.jpg
+Ferramentas & Construção → ferramentas-construcao.jpg
+Livros & Papelaria → livros-papelaria.jpg
+Outros → outros.jpg (composição de fotografias enviadas)
+Saúde & Bem-estar → saude-bem-estar.jpg
+Jardim & Exterior → jardim-exterior.jpg (recorte de Casa, com foco no jardim)
+Viagem & Acessórios → viagem.jpg (recorte da fotografia de Moda, com foco nos acessórios)
