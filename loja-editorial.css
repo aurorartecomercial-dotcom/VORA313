@@ -15,6 +15,28 @@
 @media(max-width:760px){.loja-editorial-imagem-legenda{right:12px;bottom:12px;left:12px;padding:11px 12px}.loja-editorial-imagem-legenda strong{font-size:15px}.loja-editorial-produto{margin:0 18px 18px}.loja-editorial-galeria{display:flex;gap:10px;overflow-x:auto;padding:1px 1px 7px;scroll-snap-type:x mandatory;scrollbar-width:thin}.loja-editorial-cartao{flex:0 0 min(71vw,260px);scroll-snap-align:center}.loja-editorial-escolher img{height:142px}.loja-editorial-cartao-dados{padding:10px 10px 4px}.loja-editorial-cartao-dados strong,.loja-editorial-cartao-dados b{font-size:13px}.loja-editorial-cartao-adicionar{width:calc(100% - 20px);margin:6px 10px 10px;padding:10px;font-size:11px}.loja-editorial-galeria-cabecalho{margin-bottom:9px}.loja-editorial-galeria-cabecalho>strong{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.loja-editorial-cartao{transition:none}.loja-editorial-galeria{scroll-behavior:auto}}
 
+/* Em ecrãs de tablet e telemóvel, mostrar a capa inteira e evitar o recorte ampliado. */
+@media (max-width: 900px) {
+  .loja-editorial {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "imagem" "conteudo" "produto";
+  }
+
+  .loja-editorial-imagem {
+    width: 100%;
+    min-height: 0;
+    aspect-ratio: 4 / 3;
+    background-position: center;
+    background-size: contain;
+    background-color: var(--editorial-paper, #f8f1ed);
+  }
+
+  .loja-editorial-conteudo,
+  .loja-editorial-produto {
+    min-width: 0;
+  }
+}
+
 /* VORA 313 — vídeos curtos da loja */
 .loja-video-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,280px));justify-content:start;gap:16px;align-items:start}
 .loja-video-card{width:100%;max-width:280px;overflow:hidden;min-width:0;border:1px solid #e0e9e5;border-radius:16px;background:#fff;box-shadow:0 6px 20px rgba(5,62,49,.05)}

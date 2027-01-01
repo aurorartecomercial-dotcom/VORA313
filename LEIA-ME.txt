@@ -1,8 +1,1 @@
-VORA 313 — novas zonas de entrega
-
-O pacote inclui Huíla (23 municípios) e Benguela (23 municípios) nos formulários de entrega e na cotação do frete.
-Tarifas padrão simuladas: Huíla 5.000 Kz; Benguela 4.000 Kz; prazo 3–5 dias úteis.
-
-1. Extraia o conteúdo deste ZIP na pasta raiz do projecto e substitua os ficheiros existentes.
-2. No Supabase SQL Editor, execute supabase/migrations/046_tarifas_huila_benguela.sql uma vez.
-3. Publique os ficheiros estáticos pelo GitHub Pages. A Edge Function não precisa de novo deploy.
+Extraia e substitua loja.html e loja-editorial.css na pasta raiz do site. Publique estes dois ficheiros pelo GitHub Pages. O desktop mantém o layout dividido; em ecrãs até 900 px a secção empilha e mostra a imagem inteira em proporção 4:3.
