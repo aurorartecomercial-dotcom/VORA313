@@ -3351,9 +3351,10 @@ body.modo-escuro .detalhe-visualizacoes{border-color:#385c51;background:#192b26;
 .vora-home-benefit-card h2,
 .vora-home-benefit-card p,
 .vora-home-benefit-card ul,
-.vora-home-benefit-card .vora-home-text-link{
+.vora-home-benefit-card .vora-home-text-link,
+.vora-home-benefit-card .vora-home-benefit-product-info{
   position:relative;
-  z-index:1;
+  z-index:2;
 }
 .vora-home-benefit-card .vora-home-card-icon{filter:drop-shadow(0 2px 3px rgba(0,0,0,.2))}
 .vora-home-benefit-card .vora-home-kicker{color:#ffe49a}
@@ -3374,18 +3375,19 @@ body.modo-escuro .detalhe-visualizacoes{border-color:#385c51;background:#192b26;
 .vora-home-benefit-card.buyer .vora-home-text-link{color:#871f53}
 .vora-home-benefit-card .vora-home-text-link:hover,
 .vora-home-benefit-card .vora-home-text-link:focus-visible{background:#ffe49a;color:#173d33}
-.vora-home-benefit-ad{position:relative;z-index:1;margin-top:14px}
-.vora-home-benefit-ad[hidden]{display:none!important}
-.vora-home-benefit-product{display:grid;grid-template-columns:68px minmax(0,1fr) auto;align-items:center;gap:11px;min-height:82px;padding:8px 10px;border:1px solid rgba(255,255,255,.7);border-radius:13px;background:rgba(255,255,255,.94);color:#123d33;text-decoration:none;box-shadow:0 5px 16px rgba(0,0,0,.13)}
-.vora-home-benefit-product img{display:block;width:68px;height:64px;object-fit:cover;border-radius:8px;background:#f3f6f4}
-.vora-home-benefit-product-copy{display:grid;min-width:0;gap:3px}
-.vora-home-benefit-product-copy small{font-size:8px;line-height:1.2;font-weight:900;letter-spacing:.08em;color:#087563}
-.vora-home-benefit-product-copy strong{overflow:hidden;color:#173d33;font-size:12px;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
-.vora-home-benefit-product-copy b{color:#a77900;font-size:12px;line-height:1.2}
-.vora-home-benefit-product-cta{padding:8px 10px;border-radius:999px;background:#075b4d;color:#fff;font-size:10px;font-weight:900;white-space:nowrap}
-.vora-home-benefit-ad-controls{position:relative;z-index:1;display:flex;justify-content:flex-end;margin-top:6px}
+.vora-home-benefit-ad{position:absolute;inset:0;z-index:0;margin:0;overflow:hidden;pointer-events:none}
+.vora-home-benefit-ad[hidden],.vora-home-benefit-product-info[hidden]{display:none!important}
+.vora-home-benefit-photo{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:center;background:#15473e;animation:vora-benefit-foto-aparece .45s ease both}
+@keyframes vora-benefit-foto-aparece{from{opacity:.55;transform:scale(1.015)}to{opacity:1;transform:scale(1)}}
+.vora-home-benefit-ad-controls{position:absolute;right:12px;bottom:12px;z-index:3;display:flex;justify-content:flex-end;pointer-events:auto}
 .vora-home-benefit-ad-controls button{padding:4px 8px;border:1px solid rgba(255,255,255,.75);border-radius:999px;background:rgba(0,40,33,.42);color:#fff;font-family:inherit;font-size:10px;font-weight:700;line-height:1.2;cursor:pointer}
 .vora-home-benefit-ad-controls button:focus-visible{outline:2px solid #ffe49a;outline-offset:2px}
+.vora-home-benefit-product-info{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;margin:12px 0 2px;padding:9px 11px;border:1px solid rgba(255,255,255,.45);border-radius:12px;background:rgba(0,34,29,.74);color:#fff;text-decoration:none;box-shadow:0 6px 16px rgba(0,0,0,.13);backdrop-filter:blur(5px)}
+.vora-home-benefit-product-copy{display:grid;min-width:0;gap:3px}
+.vora-home-benefit-product-copy small{font-size:8px;line-height:1.2;font-weight:900;letter-spacing:.08em;color:#ffe49a}
+.vora-home-benefit-product-copy strong{overflow:hidden;color:#fff;font-size:12px;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
+.vora-home-benefit-product-price{color:#ffe49a;font-size:12px;font-weight:900;white-space:nowrap}
+.vora-home-benefit-product-cta{padding:7px 9px;border-radius:999px;background:#fff;color:#075b4d;font-size:10px;font-weight:900;white-space:nowrap}
 
 /* VORA 313 — imagens de produtos decorativas, sempre atrás de uma camada de contraste. */
 .vora-home-hero::before{
@@ -3403,26 +3405,21 @@ body.modo-escuro .detalhe-visualizacoes{border-color:#385c51;background:#192b26;
   content:'';
   position:absolute;
   inset:0;
-  z-index:0;
+  z-index:1;
   pointer-events:none;
-  background-position:center;
-  background-size:cover;
-  background-repeat:no-repeat;
-  opacity:.27;
-  filter:saturate(.78) contrast(.88);
+  background:linear-gradient(90deg,rgba(17,19,29,.78) 0%,rgba(17,19,29,.48) 58%,rgba(17,19,29,.17) 100%),linear-gradient(0deg,rgba(3,38,32,.46),transparent 56%);
+  opacity:1;
 }
 .vora-home-benefit-card::after{z-index:0}
-.vora-home-benefit-card.buyer::before{background-image:url('assets/visual/vora-fundo-compradores.jpg')}
-.vora-home-benefit-card.seller::before{background-image:url('assets/visual/vora-fundo-vendedores.jpg')}
 @media (max-width:700px){
   .vora-home-hero::before{opacity:.24;background-position:70% center}
-  .vora-home-benefit-card::before{opacity:.22;background-position:70% center}
-  .vora-home-benefit-product{grid-template-columns:54px minmax(0,1fr) auto;gap:8px;min-height:68px;padding:7px}
-  .vora-home-benefit-product img{width:54px;height:52px}
+  .vora-home-benefit-card::before{background:linear-gradient(90deg,rgba(17,19,29,.79),rgba(17,19,29,.43)),linear-gradient(0deg,rgba(3,38,32,.5),transparent 60%)}
+  .vora-home-benefit-product-info{grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;padding:8px}
+  .vora-home-benefit-product-price{justify-self:end;font-size:11px}
+  .vora-home-benefit-product-cta{grid-column:1/-1;justify-self:start;padding:6px 8px;font-size:9px}
   .vora-home-benefit-product-copy strong{font-size:11px}
-  .vora-home-benefit-product-copy b{font-size:11px}
-  .vora-home-benefit-product-cta{padding:7px 8px;font-size:9px}
 }
+@media (prefers-reduced-motion:reduce){.vora-home-benefit-photo{animation:none}}
 
 /* Navegação do telemóvel: fundo escuro, textos e ícones bem visíveis. */
 @media (max-width:768px){

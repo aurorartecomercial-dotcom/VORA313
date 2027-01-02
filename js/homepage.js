@@ -277,21 +277,26 @@ function atualizarControloAnunciosBeneficio() {
 
 function criarCartaoAnuncioBeneficio(produto) {
   const imagem = imagemProdutoSegura(produto?.imagens?.[0], '');
+  if (!imagem) return '';
+  return `<img class="vora-home-benefit-photo" src="${escapeHTML(imagem)}" alt="" loading="lazy" decoding="async">`;
+}
+
+function criarInformacaoAnuncioBeneficio(produto) {
   const preco = extrairValorNumerico(produto?.preco);
   const id = String(produto?.id || '');
-  if (!id || !imagem || !preco) return '';
-  return `<a class="vora-home-benefit-product" href="detalhe.html?id=${encodeURIComponent(id)}" aria-label="Ver ${escapeHTML(produto.nome || 'produto')}">
-    <img src="${escapeHTML(imagem)}" alt="" loading="lazy" decoding="async">
-    <span class="vora-home-benefit-product-copy"><small>PRODUTO EM DESTAQUE</small><strong>${escapeHTML(produto.nome || 'Produto')}</strong><b>${escapeHTML(formatarMoeda(preco))}</b></span>
-    <span class="vora-home-benefit-product-cta">Ver produto →</span>
-  </a>`;
+  if (!id || !preco) return '';
+  return `<span class="vora-home-benefit-product-copy"><small>PRODUTO EM DESTAQUE</small><strong>${escapeHTML(produto.nome || 'Produto')}</strong></span>
+    <span class="vora-home-benefit-product-price">${escapeHTML(formatarMoeda(preco))}</span>
+    <span class="vora-home-benefit-product-cta">Ver produto →</span>`;
 }
 
 function renderizarAnunciosBeneficio() {
   const comprador = document.getElementById('benefitBuyerAd');
   const vendedor = document.getElementById('benefitSellerAd');
+  const produtoCompradorInfo = document.getElementById('benefitBuyerProduct');
+  const produtoVendedorInfo = document.getElementById('benefitSellerProduct');
   const produtos = anunciosBeneficioHome.produtos;
-  if (!comprador || !vendedor || !produtos.length) return;
+  if (!comprador || !vendedor || !produtoCompradorInfo || !produtoVendedorInfo || !produtos.length) return;
 
   const produtoComprador = produtos[anunciosBeneficioHome.indice % produtos.length];
   const produtoVendedor = produtos.length > 1
@@ -303,9 +308,23 @@ function renderizarAnunciosBeneficio() {
   const cartaoComprador = criarCartaoAnuncioBeneficio(produtoComprador);
   comprador.innerHTML = cartaoComprador ? `${cartaoComprador}${controlos}` : '';
   comprador.hidden = !comprador.innerHTML;
+  produtoCompradorInfo.href = `detalhe.html?id=${encodeURIComponent(produtoComprador.id)}`;
+  produtoCompradorInfo.setAttribute('aria-label', `Ver ${produtoComprador.nome || 'produto'} por ${formatarMoeda(extrairValorNumerico(produtoComprador.preco))}`);
+  produtoCompradorInfo.innerHTML = criarInformacaoAnuncioBeneficio(produtoComprador);
+  produtoCompradorInfo.hidden = !produtoCompradorInfo.innerHTML;
   const cartaoVendedor = produtoVendedor ? criarCartaoAnuncioBeneficio(produtoVendedor) : '';
   vendedor.innerHTML = cartaoVendedor ? `${cartaoVendedor}${controlos}` : '';
   vendedor.hidden = !vendedor.innerHTML;
+  if (produtoVendedor) {
+    produtoVendedorInfo.href = `detalhe.html?id=${encodeURIComponent(produtoVendedor.id)}`;
+    produtoVendedorInfo.setAttribute('aria-label', `Ver ${produtoVendedor.nome || 'produto'} por ${formatarMoeda(extrairValorNumerico(produtoVendedor.preco))}`);
+    produtoVendedorInfo.innerHTML = criarInformacaoAnuncioBeneficio(produtoVendedor);
+    produtoVendedorInfo.hidden = !produtoVendedorInfo.innerHTML;
+  } else {
+    produtoVendedorInfo.removeAttribute('href');
+    produtoVendedorInfo.innerHTML = '';
+    produtoVendedorInfo.hidden = true;
+  }
   atualizarControloAnunciosBeneficio();
 }
 

@@ -8,7 +8,7 @@ Este pacote contém ficheiros completos e as 13 imagens que os cartões da pági
 
 As imagens ficam associadas a um ID fixo. O catálogo continua a atualizar a contagem de produtos, mas não escolhe nem roda as imagens.
 
-Os dois quadros de benefícios também apresentam produtos públicos do catálogo. Cada quadro mostra um produto diferente, alterna os produtos a cada 6,5 segundos e tem um botão para pausar ou retomar a rotação. Os produtos abrem a página de detalhes. Esta faixa é uma vitrine visual do catálogo e não cria cobrança nem campanha patrocinada.
+Os dois quadros de benefícios apresentam fotos de produtos públicos a ocupar o quadro inteiro. Cada quadro mostra um produto diferente, alterna os produtos a cada 6,5 segundos e tem um botão para pausar ou retomar a rotação. O nome e o preço ficam sobre a foto, com camada escura para manter o texto legível. O produto abre na página de detalhes. Esta vitrine não cria cobrança nem campanha patrocinada.
 
 Aplicação:
 1. Faz uma cópia de segurança dos ficheiros atuais.
