@@ -369,6 +369,18 @@ function ligarPesquisaHero() {
   });
 }
 
+function ligarControlesCategorias() {
+  const section = document.getElementById('secao-categorias');
+  const rail = document.getElementById('categoriasHomeGrid');
+  if (!section || !rail) return;
+  section.addEventListener('click', (evento) => {
+    const botao = evento.target.closest('[data-category-scroll]');
+    if (!botao) return;
+    const direcao = Number(botao.dataset.categoryScroll) < 0 ? -1 : 1;
+    rail.scrollBy({ left: direcao * Math.max(230, rail.clientWidth * 0.78), behavior: 'smooth' });
+  });
+}
+
 function atualizarCtaAutenticacao(user) {
   const cta = document.getElementById('homeSellerCta');
   if (!cta) return;
@@ -378,6 +390,7 @@ function atualizarCtaAutenticacao(user) {
 async function iniciarHomepage() {
   void carregarAnunciosPatrocinados();
   ligarPesquisaHero();
+  ligarControlesCategorias();
   document.getElementById('verOutrasOfertas')?.addEventListener('click', () => mostrarOutrosDaVitrine('ofertas'));
   document.getElementById('verOutrosNovos')?.addEventListener('click', () => mostrarOutrosDaVitrine('novos'));
   document.querySelector('.vora-home-two-columns')?.addEventListener('click', (evento) => {

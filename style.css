@@ -3388,6 +3388,7 @@ body.modo-escuro .detalhe-visualizacoes{border-color:#385c51;background:#192b26;
 .vora-home-benefit-product-copy strong{overflow:hidden;color:#fff;font-size:12px;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
 .vora-home-benefit-product-price{color:#ffe49a;font-size:12px;font-weight:900;white-space:nowrap}
 .vora-home-benefit-product-cta{padding:7px 9px;border-radius:999px;background:#fff;color:#075b4d;font-size:10px;font-weight:900;white-space:nowrap}
+.vora-home-benefit-ad-controls{top:auto;right:12px;bottom:12px}
 
 /* VORA 313 — imagens de produtos decorativas, sempre atrás de uma camada de contraste. */
 .vora-home-hero::before{
@@ -3420,6 +3421,23 @@ body.modo-escuro .detalhe-visualizacoes{border-color:#385c51;background:#192b26;
   .vora-home-benefit-product-copy strong{font-size:11px}
 }
 @media (prefers-reduced-motion:reduce){.vora-home-benefit-photo{animation:none}}
+
+/* As 13 categorias ficam numa faixa horizontal com deslize e encaixe por cartão. */
+#categoriasHomeGrid.vora-home-category-grid{display:flex;grid-template-columns:none;gap:10px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 11px;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:thin;scrollbar-color:#16836d #e5efeb;-webkit-overflow-scrolling:touch}
+#categoriasHomeGrid .vora-home-category-card{box-sizing:border-box;flex:0 0 clamp(165px,16vw,190px);min-height:128px;scroll-snap-align:start}
+#categoriasHomeGrid .vora-home-state{min-width:100%;box-sizing:border-box}
+#categoriasHomeGrid::-webkit-scrollbar{height:6px}
+#categoriasHomeGrid::-webkit-scrollbar-track{border-radius:999px;background:#e5efeb}
+#categoriasHomeGrid::-webkit-scrollbar-thumb{border-radius:999px;background:#16836d}
+.vora-home-category-controls{display:flex;align-items:center;gap:7px}
+.vora-home-category-controls>a{order:-1;margin-right:5px;color:#005a4c;font-weight:900;font-size:12px;text-decoration:none;white-space:nowrap}
+.vora-home-category-nav{display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid #cfe1da;border-radius:50%;background:#fff;color:#075b4d;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 3px 10px rgba(0,61,50,.1)}
+.vora-home-category-nav:hover,.vora-home-category-nav:focus-visible{background:#075b4d;color:#fff;outline:2px solid rgba(212,175,55,.5);outline-offset:2px}
+@media (max-width:700px){
+  #categoriasHomeGrid.vora-home-category-grid{gap:8px}
+  #categoriasHomeGrid .vora-home-category-card{flex-basis:min(174px,48vw);min-height:112px;padding:10px}
+  .vora-home-category-controls{align-self:flex-end}
+}
 
 /* Navegação do telemóvel: fundo escuro, textos e ícones bem visíveis. */
 @media (max-width:768px){
