@@ -6,7 +6,9 @@ import { obterIdentificadorVisitante } from './metricas-acesso.js';
 
 const LIMITE_PRODUTOS_HOME = 8;
 const LIMITE_RECENTES_VARIAVEIS = 24;
+const INTERVALO_ANUNCIOS_BENEFICIO_MS = 6500;
 let produtosHomepagePromise = null;
+const anunciosBeneficioHome = { produtos: [], indice: 0, intervalo: null, pausado: false };
 const IMAGENS_CATEGORIA = {
   eletronicos: 'assets/category-cards/eletronicos.jpg',
   moda: 'assets/category-cards/moda.jpg',
@@ -265,6 +267,71 @@ function renderizarOfertas(produtos) {
   renderizarVitrineRotativa('ofertas', ofertas);
 }
 
+function atualizarControloAnunciosBeneficio() {
+  document.querySelectorAll('[data-benefit-ads-toggle]').forEach((botao) => {
+    botao.textContent = anunciosBeneficioHome.pausado ? '▶ Retomar' : 'Ⅱ Pausar';
+    botao.setAttribute('aria-label', anunciosBeneficioHome.pausado ? 'Retomar rotação dos produtos em destaque' : 'Pausar rotação dos produtos em destaque');
+    botao.setAttribute('aria-pressed', String(anunciosBeneficioHome.pausado));
+  });
+}
+
+function criarCartaoAnuncioBeneficio(produto) {
+  const imagem = imagemProdutoSegura(produto?.imagens?.[0], '');
+  const preco = extrairValorNumerico(produto?.preco);
+  const id = String(produto?.id || '');
+  if (!id || !imagem || !preco) return '';
+  return `<a class="vora-home-benefit-product" href="detalhe.html?id=${encodeURIComponent(id)}" aria-label="Ver ${escapeHTML(produto.nome || 'produto')}">
+    <img src="${escapeHTML(imagem)}" alt="" loading="lazy" decoding="async">
+    <span class="vora-home-benefit-product-copy"><small>PRODUTO EM DESTAQUE</small><strong>${escapeHTML(produto.nome || 'Produto')}</strong><b>${escapeHTML(formatarMoeda(preco))}</b></span>
+    <span class="vora-home-benefit-product-cta">Ver produto →</span>
+  </a>`;
+}
+
+function renderizarAnunciosBeneficio() {
+  const comprador = document.getElementById('benefitBuyerAd');
+  const vendedor = document.getElementById('benefitSellerAd');
+  const produtos = anunciosBeneficioHome.produtos;
+  if (!comprador || !vendedor || !produtos.length) return;
+
+  const produtoComprador = produtos[anunciosBeneficioHome.indice % produtos.length];
+  const produtoVendedor = produtos.length > 1
+    ? produtos[(anunciosBeneficioHome.indice + 1) % produtos.length]
+    : null;
+  const controlos = produtos.length > 1
+    ? '<div class="vora-home-benefit-ad-controls"><button type="button" data-benefit-ads-toggle aria-pressed="false">Ⅱ Pausar</button></div>'
+    : '';
+  const cartaoComprador = criarCartaoAnuncioBeneficio(produtoComprador);
+  comprador.innerHTML = cartaoComprador ? `${cartaoComprador}${controlos}` : '';
+  comprador.hidden = !comprador.innerHTML;
+  const cartaoVendedor = produtoVendedor ? criarCartaoAnuncioBeneficio(produtoVendedor) : '';
+  vendedor.innerHTML = cartaoVendedor ? `${cartaoVendedor}${controlos}` : '';
+  vendedor.hidden = !vendedor.innerHTML;
+  atualizarControloAnunciosBeneficio();
+}
+
+function iniciarAnunciosBeneficio(produtos) {
+  const candidatos = ordenarRotacaoVitrine(
+    produtos
+      .filter(produtoValido)
+      .filter((produto) => produto?.id && produto?.nome)
+      .filter((produto) => extrairValorNumerico(produto?.preco) > 0)
+      .filter((produto) => Boolean(imagemProdutoSegura(produto?.imagens?.[0], '')))
+      .filter((produto, indice, lista) => lista.findIndex((item) => String(item.id) === String(produto.id)) === indice),
+    'anuncios-beneficio-home'
+  );
+  anunciosBeneficioHome.produtos = candidatos;
+  anunciosBeneficioHome.indice = 0;
+  anunciosBeneficioHome.pausado = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches || false;
+  renderizarAnunciosBeneficio();
+
+  if (anunciosBeneficioHome.intervalo) window.clearInterval(anunciosBeneficioHome.intervalo);
+  anunciosBeneficioHome.intervalo = window.setInterval(() => {
+    if (anunciosBeneficioHome.pausado || document.visibilityState === 'hidden' || candidatos.length < 2) return;
+    anunciosBeneficioHome.indice = (anunciosBeneficioHome.indice + (candidatos.length === 2 ? 1 : 2)) % candidatos.length;
+    renderizarAnunciosBeneficio();
+  }, INTERVALO_ANUNCIOS_BENEFICIO_MS);
+}
+
 function ligarPesquisaHero() {
   const form = document.getElementById('heroBuscaForm');
   const hero = document.getElementById('heroCampoBusca');
@@ -294,6 +361,11 @@ async function iniciarHomepage() {
   ligarPesquisaHero();
   document.getElementById('verOutrasOfertas')?.addEventListener('click', () => mostrarOutrosDaVitrine('ofertas'));
   document.getElementById('verOutrosNovos')?.addEventListener('click', () => mostrarOutrosDaVitrine('novos'));
+  document.querySelector('.vora-home-two-columns')?.addEventListener('click', (evento) => {
+    if (!evento.target.closest('[data-benefit-ads-toggle]')) return;
+    anunciosBeneficioHome.pausado = !anunciosBeneficioHome.pausado;
+    atualizarControloAnunciosBeneficio();
+  });
   atualizarCtaAutenticacao(auth.currentUser);
   auth._listeners.add(atualizarCtaAutenticacao);
     // A navegação por categoria não depende da rede; ela aparece logo ao
@@ -314,6 +386,7 @@ function carregarProdutosHomepage() {
             renderizarCategorias(produtos);
             renderizarNovos(produtos);
             renderizarOfertas(produtos);
+            iniciarAnunciosBeneficio(produtos);
             return produtos;
         })
         .catch((error) => {
